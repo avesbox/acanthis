@@ -26,7 +26,8 @@ Every child, constraint, default, and annotation must pass the audit.
 | Objects, lists, tuples, nullable values, string-key records | Supported when their children and checks are supported |
 | Optional fields, defaults, PATCH, unknown-key policies | Supported; input/output modes can differ |
 | Numeric bounds, scalar equality/enumeration, boolean checks | Supported with representable finite constraints |
-| Empty/nonempty string constraints | Supported |
+| Empty/nonempty string constraints and `contained()` / `enumerated()` | Supported |
+| Representation-preserving `.brand()` wrappers (without brand-level checks/transforms) | Supported; optional `x-acanthis-brand` via `includeBrandExtension: true` |
 | List lengths, scalar membership, uniqueness | Supported within the audited equality subset |
 | Object property counts | Supported |
 | Plain unions, scalar templates, stable recursive objects | Supported subset; recursion uses local references |

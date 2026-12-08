@@ -22,7 +22,7 @@ Schemas compose: use the same email schema in an object, a list, or a nullable f
 
 ## Installation
 
-These docs describe the V2 API in this repository. Use Dart **3.13 or later**, or a Flutter SDK that includes a compatible Dart version. When using a published package, check that its version exposes this API.
+Acanthis V2 requires Dart **3.13 or later** (or a Flutter SDK with a compatible Dart version) and supports Dart VM, AOT, Web, and Wasm.
 
 ::: code-group
 
@@ -51,6 +51,7 @@ import 'package:acanthis/acanthis.dart';
 | Show useful errors | [Results and issues](/validation-results) |
 | Validate a form as it changes | [Live validation](/live-validation) |
 | Share a JSON contract | [JSON Schema](/json-schema) |
+| Add IDE checks and typed DTO assists | [Analyzer plugin](/analyzer-plugin) |
 | Upgrade an existing project | [Migrating to V2](/migration-2) |
 
-Acanthis does not require code generation. Objects produce maps; use a [class schema](/schemas/instances#class-schemas) when you want a Dart class as output.
+Acanthis does not require code generation. Objects produce maps; use `.brand()`, `.mapOutput()`, a [class schema](/schemas/instances#class-schemas), or the optional [analyzer plugin](/analyzer-plugin) DTO assist when you want nominal Dart types as output.

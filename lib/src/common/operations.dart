@@ -1,4 +1,5 @@
 import 'package:acanthis/src/common/issue_sink.dart';
+import 'package:meta/meta.dart';
 
 import 'i18n.dart';
 import 'validation_scope.dart';
@@ -126,6 +127,7 @@ abstract interface class CheckContext {
     AcanthisMessageCatalog? catalog,
   });
 
+  @internal
   factory CheckContext.createContext(IssueSink sink) => _CheckContext(sink);
 }
 

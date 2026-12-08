@@ -89,10 +89,9 @@ void main() {
       '${item.name} raw sync/async parses throw and validation stays boolean',
       () async {
         final schema = item.schema;
-        final asyncSchema = schema as AsyncSchema<Object?, Object?>;
-        final checks = schema as ValidationSchema<Object?, Object?>;
+        expect(schema.isAsync, isFalse);
         expect(schema.parse(item.valid), item.valid);
-        expect(await asyncSchema.parseAsync(item.valid), item.valid);
+        expect(await schema.parseAsync(item.valid), item.valid);
         expect(schema.parse(item.valid), isNot(isA<AcanthisOutcome>()));
         final failure = isA<ValidationError>().having(
           (error) => error.issues.length,
@@ -100,16 +99,16 @@ void main() {
           1,
         );
         expect(() => schema.parse(item.invalid), throwsA(failure));
-        await expectLater(
-          asyncSchema.parseAsync(item.invalid),
-          throwsA(failure),
-        );
-        expect(checks.validate(item.valid), isTrue);
-        expect(checks.validate(item.invalid), isFalse);
-        expect(checks.tryValidate(item.invalid), isFalse);
+        await expectLater(schema.parseAsync(item.invalid), throwsA(failure));
+        expect(schema.validate(item.valid), isTrue);
+        expect(schema.validate(item.invalid), isFalse);
+        expect(schema.tryValidate(item.invalid), isFalse);
+        expect(await schema.validateAsync(item.valid), isTrue);
+        expect(await schema.validateAsync(item.invalid), isFalse);
+        expect(await schema.tryValidateAsync(item.invalid), isFalse);
         expect(schema.tryParse(item.invalid), isA<AcanthisInvalid>());
         expect(
-          await asyncSchema.tryParseAsync(item.invalid),
+          await schema.tryParseAsync(item.invalid),
           isA<AcanthisInvalid>(),
         );
       },
@@ -199,6 +198,13 @@ void main() {
       expect(entry.validate(-1, parent), isFalse);
       expect(await entry.validateAsync(-1, parent), isFalse);
       expect(() => entry.parse(-1, parent), throwsA(isA<ValidationError>()));
+      final bound = entry(parent);
+      expect(bound, isA<ValidationSchema<Object?, int>>());
+      expect(bound.validate(2), isTrue);
+      expect(bound.validate(-1), isFalse);
+      expect(bound.tryValidate(-1), isFalse);
+      expect(await bound.validateAsync(2), isTrue);
+      expect(await bound.tryValidateAsync(-1), isFalse);
       final tree = object({
         'n': integer().positive(),
         'children': lazy((parent) => parent.list()),

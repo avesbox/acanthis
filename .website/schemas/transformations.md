@@ -39,6 +39,26 @@ print(age.parse(null)); // 21
 
 A pipeline default is an **output** value. It bypasses the source and converter on missing/null input, but still passes through the target and the pipeline's own operations.
 
+## Output mapping (`mapOutput`) {#map-output}
+
+When you only need to convert a validated value into a Dart domain type (such as a generated extension-type DTO or record) without adding a separate target schema, use `.mapOutput<T>()`:
+
+```dart
+final userSchema = object({
+  'name': string().trim().min(2),
+  'age': integer().gte(18),
+}).mapOutput((data) => (name: data['name'] as String, age: data['age'] as int));
+
+final user = userSchema.parse({'name': ' Ada ', 'age': 28});
+print(user.name); // Ada
+```
+
+`mapOutput` skips the mapper on invalid input, preserves `FormatException` as a `transform` issue, and propagates other callback errors.
+
+## Branding (`brand`) {#branding}
+
+Use `.brand<B>(wrap, name: ...)` to wrap a validated representation in a nominal Dart extension type or wrapper class while keeping diagnostics, seeded mocking, and audited JSON/OpenAPI export intact. See the [Branding guide](/branding) for full examples, export options (`includeBrandExtension`), and composition details.
+
 ## Default values
 
 For ordinary native schemas, `.withDefault(value)` replaces missing/null input before normal validation.

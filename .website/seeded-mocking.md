@@ -61,4 +61,4 @@ Inspection, defaults, generated inputs, and described outputs are bounded. Provi
 
 Invalid candidates retry within the outer attempt budget. Contradictions, unsupported schemas, or exhaustion throw `AcanthisMockException`; invalid limits throw `ArgumentError`. Provider and programming exceptions propagate. Pipeline `FormatException` can produce a failed candidate and retry. Cancellation stays separate control flow.
 
-Budgets do not bound arbitrary work inside a callback or hidden domain state. Keep providers, getters, factories, and checks pure and deterministic. See the repository's `example/seeded_generators.dart` for a runnable provider example.
+Budgets do not bound arbitrary work inside a callback or hidden domain state. Keep providers, getters, factories, and checks pure and deterministic. See the repository's `example/08-seeded-mocking/main.dart` for a runnable provider example.

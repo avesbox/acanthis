@@ -155,11 +155,6 @@ final class AcanthisList<T> extends Schema<List<T>, List<T>>
     return building ?? output;
   }
 
-  Future<bool> validateAsync(Object? input) async =>
-      (await parseOutcomeAsync(input)).isValid;
-  Future<bool> tryValidateAsync(Object? input) async =>
-      (await tryParseAsync(input)).isValid;
-
   AcanthisOutcome<List<T>> _invalidInput() =>
       AcanthisInvalid<List<T>>.withoutValue(
         IssueSink.single(

@@ -2,7 +2,7 @@ import 'dart:collection';
 import 'dart:convert';
 
 import 'common/schema.dart';
-import 'common/schema_graph.dart';
+import 'registries/schema_registry.dart';
 import 'schema_import.dart';
 import 'types/list.dart';
 import 'types/instance.dart';
@@ -12,6 +12,7 @@ import 'types/lazy.dart';
 import 'types/number.dart';
 import 'types/string.dart';
 import 'types/boolean.dart';
+import 'types/brand.dart';
 import 'types/literal.dart';
 import 'types/nullable.dart';
 import 'types/union.dart';
@@ -26,6 +27,7 @@ import 'validators/boolean.dart';
 import 'validators/nullable.dart';
 
 part 'schema_export_collections.dart';
+part 'schema_export_registry.dart';
 
 /// Select the accepted JSON input or successful JSON output contract.
 enum AcanthisSchemaMode { input, output }
@@ -103,6 +105,7 @@ extension AcanthisContractExport on Schema<Object?, Object?> {
     }
     final collection =
         metadataEntry != null ||
+            this is AcanthisBrand ||
             this is InstanceType ||
             this is ObjectSchema ||
             this is AcanthisUnion ||
@@ -300,6 +303,7 @@ Map<String, Object?> _exportPrimitive(
         EnumeratedNumberCheck<num>() => enumeration(operation.values),
         ExactCheck<Object?>() => enumeration([operation.value]),
         ContainedStringCheck() => enumeration(operation.values),
+        EnumeratedStringCheck<Enum>() => enumeration(operation.values),
         RequiredStringCheck() || NotEmptyStringCheck() => {'minLength': 1},
         MinStringLengthCheck() ||
         MaxStringLengthCheck() ||

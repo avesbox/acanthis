@@ -148,10 +148,10 @@ packages:
     dependency: "direct dev"
     description:
       name: lints
-      sha256: cbf8d4b858bb0134ef3ef87841abdf8d63bfc255c266b7bf6b39daa1085c4290
+      sha256: "12f842a479589fea194fe5c5a3095abc7be0c1f2ddfa9a0e76aed1dbd26a87df"
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0"
+    version: "6.1.0"
   logging:
     dependency: transitive
     description:
@@ -184,14 +184,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
-  nanoid2:
-    dependency: transitive
-    description:
-      name: nanoid2
-      sha256: "665594e1969ee90fc3b521c7ddda2194ae3ed8e2a7c946ac62727ec8469c1449"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.0"
   node_preamble:
     dependency: transitive
     description:

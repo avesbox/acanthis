@@ -9,6 +9,7 @@ import '../common/schema_graph.dart';
 import '../common/validation_scope.dart';
 import '../common/value_schema.dart';
 import '../registries/metadata_registry.dart';
+import 'instance.dart';
 
 /// Validate the source, convert its output, then validate the converted value.
 final class AcanthisPipeline<A, B>
@@ -122,6 +123,11 @@ final class AcanthisPipeline<A, B>
 }
 
 extension PipelineSchemaComposition<I, O> on Schema<I, O> {
+  /// Map successfully validated output. Invalid inputs never call [mapper].
+  /// FormatException becomes a transform issue; other callback errors propagate.
+  AcanthisPipeline<O, T> mapOutput<T>(T Function(O value) mapper) =>
+      pipe(InstanceType<T>(), transform: mapper);
+
   AcanthisPipeline<O, T> pipe<T>(
     Schema<Object?, T> type, {
     required T Function(O value) transform,

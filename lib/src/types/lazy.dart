@@ -141,25 +141,27 @@ final class LazyEntry<O> extends Schema<Object?, O>
       _bound(parent).tryParse(input);
   @override
   Future<O> parseAsync(Object? input, [ObjectSchema? parent]) =>
-      (_bound(parent) as AsyncSchema<Object?, O>).parseAsync(input);
+      _bound(parent).parseAsync(input);
   @override
   Future<AcanthisOutcome<O>> parseOutcomeAsync(
     Object? input, [
     ObjectSchema? parent,
-  ]) => (_bound(parent) as AsyncSchema<Object?, O>).parseOutcomeAsync(input);
+  ]) => _bound(parent).parseOutcomeAsync(input);
   @override
   Future<AcanthisOutcome<O>> tryParseAsync(
     Object? input, [
     ObjectSchema? parent,
-  ]) => (_bound(parent) as AsyncSchema<Object?, O>).tryParseAsync(input);
+  ]) => _bound(parent).tryParseAsync(input);
   @override
   bool validate(Object? input, [ObjectSchema? parent]) =>
       parseOutcome(input, parent).isValid;
   @override
   bool tryValidate(Object? input, [ObjectSchema? parent]) =>
       tryParse(input, parent).isValid;
+  @override
   Future<bool> validateAsync(Object? input, [ObjectSchema? parent]) async =>
       (await parseOutcomeAsync(input, parent)).isValid;
+  @override
   Future<bool> tryValidateAsync(Object? input, [ObjectSchema? parent]) async =>
       (await tryParseAsync(input, parent)).isValid;
 }
@@ -183,7 +185,10 @@ final class LazyBinding {
 }
 
 final class _BoundLazy<O> extends Schema<Object?, O>
-    with AsyncSchema<Object?, O>, DefaultSchema<Object?, O>
+    with
+        AsyncSchema<Object?, O>,
+        ValidationSchema<Object?, O>,
+        DefaultSchema<Object?, O>
     implements SchemaGraphNode, ResolvedSchema {
   _BoundLazy(this.definition, this.binding);
   final LazyEntry<O> definition;

@@ -97,6 +97,6 @@ print(contract.tryParse({'name': 'A', 'age': 16}).issues.length); // 2
 
 Imported `integer` uses mathematical integrality, so `28.0` is accepted. String lengths count Unicode code points. Equality and array uniqueness compare JSON structure. Defaults are annotations and do not fill absent fields. These semantics differ from some native Dart checks.
 
-The supported subset includes type arrays, scalar constraints, objects and arrays, `allOf`, `anyOf`, `not`, and local references, including supported descending recursive references. Unsupported keywords throw `AcanthisSchemaImportException` with a path and reason. Remote references are not fetched, and import does not recreate Dart callbacks.
+The supported subset includes type arrays, scalar constraints (including `pattern`), objects and arrays (including `prefixItems`), `allOf`, `anyOf`, `not`, and local references, including supported descending recursive references. Unsupported keywords throw `AcanthisSchemaImportException` with a path and reason. Remote references are not fetched, and import does not recreate Dart callbacks.
 
-See [OpenAPI](/open-api-schema) for the corresponding Schema Object helpers and the repository's contract guide for the independent export-audit runner.
+For multi-schema documents with shared named `$defs` references across modules, use [SchemaRegistry bundle export](/schema-registry#named-json-schema-openapi-bundles). See [OpenAPI](/open-api-schema) for the corresponding Schema Object and `components.schemas` helpers.

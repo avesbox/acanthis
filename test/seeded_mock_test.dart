@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:acanthis/acanthis.dart';
-import 'package:acanthis/src/validators/date.dart';
 import 'package:test/test.dart';
 
 enum _Values { first, second }
@@ -286,4 +285,20 @@ void main() {
       });
     },
   );
+
+  test('mocking combines multipleOf constraints via LCM and audits variadic tuple outputs', () {
+    final combined = integer().multipleOf(2).multipleOf(3).multipleOf(5);
+    for (var seed = 0; seed < 10; seed++) {
+      final value = combined.mockSeeded(seed: seed);
+      expect(value % 30, 0);
+    }
+    final variadicUnion = union<List<Object?>>([
+      tuple([string(), integer()]).variadic(),
+    ]);
+    final mapped = string().pipe(
+      variadicUnion,
+      transform: (value) => <Object?>[value],
+    );
+    expect(mapped.mockSeeded(seed: 1), hasLength(1));
+  });
 }

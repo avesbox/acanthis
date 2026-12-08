@@ -269,6 +269,15 @@ void main() {
       );
       expect(importJsonSchema({'const': -0.0}).validate(0), isTrue);
       expect(importJsonSchema({'minimum': 0.0}).validate(-0.0), isTrue);
+      expect(unique.validate([0, -0.0]), isFalse);
+      expect(unique.validate([0.0, -0.0]), isFalse);
+      expect(unique.validate([9007199254740992, 9007199254740992.0]), isFalse);
+      expect(
+        () => importJsonSchema({
+          'enum': [0, -0.0],
+        }),
+        throwsA(isA<AcanthisSchemaImportException>()),
+      );
     },
   );
 
@@ -533,11 +542,75 @@ void main() {
       }
     },
   );
+  test('string enumerated exports exact enum values in JSON and OpenAPI', () {
+    final direct = string().enumerated(_ExportColor.values);
+    final transformed = string().enumerated(
+      _ExportColor.values,
+      nameTransformer: (name) => name.toUpperCase(),
+    );
+    for (final (schema, valid, invalid, expectedValues) in [
+      (direct, 'red', 'RED', ['red', 'blue']),
+      (transformed, 'RED', 'red', ['RED', 'BLUE']),
+    ]) {
+      for (final mode in AcanthisSchemaMode.values) {
+        final json = schema.toJsonSchema(mode: mode);
+        final openapi = schema.toOpenApiSchema(mode: mode);
+        expect(openapi, {
+          'type': 'string',
+          'allOf': [
+            {'enum': expectedValues},
+          ],
+        });
+        final reimported = fromJsonSchema(json);
+        expect(reimported.validate(valid), isTrue);
+        expect(reimported.validate(invalid), isFalse);
+      }
+    }
+  });
+
+  test('nested imported contract rebases refs inside prefixItems', () {
+    final imported = fromJsonSchema({
+      r'$defs': {
+        'label': {'type': 'string', 'minLength': 2},
+      },
+      'type': 'array',
+      'prefixItems': [
+        {r'$ref': r'#/$defs/label'},
+        {'type': 'boolean'},
+      ],
+      'minItems': 2,
+      'maxItems': 2,
+    });
+    final parent = object({'pair': imported});
+    final exported = parent.toJsonSchema(mode: AcanthisSchemaMode.input);
+    final reimported = fromJsonSchema(exported);
+    expect(
+      reimported.validate({
+        'pair': ['ok', true],
+      }),
+      isTrue,
+    );
+    expect(
+      reimported.validate({
+        'pair': ['x', true],
+      }),
+      isFalse,
+    );
+    expect(
+      reimported.validate({
+        'pair': ['ok', 1],
+      }),
+      isFalse,
+    );
+  });
+
   tearDownAll(() {
     final path = Platform.environment['PRIMITIVE_EXPORT_CORPUS'];
     if (path != null) File(path).writeAsStringSync(jsonEncode(primitiveCorpus));
   });
 }
+
+enum _ExportColor { red, blue }
 
 final class _CustomSchema extends Schema<Object?, Object?> {
   @override

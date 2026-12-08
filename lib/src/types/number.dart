@@ -156,14 +156,6 @@ final class AcanthisNumeric<T extends num> extends Schema<T, T>
   @override
   Future<AcanthisOutcome<T>> tryParseAsync(Object? input) =>
       _runAsync(input, collect: true);
-  @override
-  bool validate(Object? input) => parseOutcome(input).isValid;
-  @override
-  bool tryValidate(Object? input) => tryParse(input).isValid;
-  Future<bool> validateAsync(Object? input) async =>
-      (await parseOutcomeAsync(input)).isValid;
-  Future<bool> tryValidateAsync(Object? input) async =>
-      (await tryParseAsync(input)).isValid;
 
   static final _decimalInteger = RegExp(r'^[+-]?[0-9]+$');
 

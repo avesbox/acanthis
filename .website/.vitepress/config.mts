@@ -34,6 +34,7 @@ export default defineConfig({
         { text: 'Nullable values', link: '/schemas/nullable' },
         { text: 'Presence & defaults', link: '/presence-and-defaults' },
         { text: 'Instances & classes', link: '/schemas/instances' },
+        { text: 'Branding', link: '/branding' },
         { text: 'Literals & unions', link: '/schemas/unions' },
       ] },
       { text: 'Validation', collapsed: false, items: [
@@ -52,6 +53,7 @@ export default defineConfig({
         { text: 'Export compatibility', link: '/export-compatibility' },
         { text: 'Mock data', link: '/schemas/mocking' },
         { text: 'Seeded mocking', link: '/seeded-mocking' },
+        { text: 'Analyzer plugin', link: '/analyzer-plugin' },
       ] },
       { text: 'Recipes', items: [
         { text: 'Flutter live form', link: '/flutter-live-form' },

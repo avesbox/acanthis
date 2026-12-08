@@ -77,4 +77,4 @@ A builder returning null continues fallback. An empty string is a resolved messa
 
 `checkFields()` uses its `name` as the translation key. Extend a catalog with that code, as with any built-in check. An explicit `AcanthisRule` has a scheduling ID separate from the codes it returns. See [cross-field messages](/contextual-rules#localize-custom-rule-messages).
 
-Compare codes using `AcanthisIssueCodes` constants or your application strings. Keep issue parameters limited to shareable constraints; dates become ISO strings and durations become microseconds.
+Compare codes using `AcanthisIssueCodes` constants (including `iban`, `containsItem`, `duplicateKey`, `jsonSchemaFalse`, `jsonSchemaNot`, `refineWithRefs`, `refineWithCause`) or your application strings. Keep issue parameters limited to shareable constraints; dates become ISO strings, durations become microseconds, and `RegExp` values serialize as their pattern string under `regExp`. All built-in catalog builders return `null` when required parameters are missing or malformed rather than interpolating `null`.

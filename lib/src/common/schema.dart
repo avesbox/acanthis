@@ -3,7 +3,22 @@ import 'package:meta/meta.dart';
 
 import 'results.dart';
 import '../registries/metadata_registry.dart';
-import 'schema_graph.dart';
+
+/// Built-in composition exposes definition edges without recursively asking
+/// descendants for capabilities. Third-party leaves retain their async hook.
+@internal
+abstract interface class SchemaGraphNode {
+  bool get hasLocalAsync;
+  Iterable<Schema<Object?, Object?>> get schemaChildren;
+}
+
+/// Export introspection for a bound lazy definition; validation stays private.
+@internal
+abstract interface class ResolvedSchema {
+  Schema<Object?, Object?> get resolvedSchema;
+  bool get hasWrapperOperations;
+  bool get hasOwnDefault;
+}
 
 abstract class Schema<Input, Output> {
   const Schema();
@@ -24,6 +39,9 @@ abstract class Schema<Input, Output> {
     );
   }
 
+  /// Whether this schema requires asynchronous execution.
+  bool get isAsync => false;
+
   /// Return the parsed value; invalid input throws [ValidationError].
   Output parse(Object? input);
 
@@ -42,12 +60,32 @@ abstract class Schema<Input, Output> {
           : AcanthisInvalid<Output>.withoutValue(error.issues);
     }
   }
+
+  Future<Output> parseAsync(Object? input) async =>
+      (await parseOutcomeAsync(input)).valueOrThrow;
+
+  Future<AcanthisOutcome<Output>> tryParseAsync(Object? input) async =>
+      tryParse(input);
+
+  @internal
+  Future<AcanthisOutcome<Output>> parseOutcomeAsync(Object? input) async =>
+      parseOutcome(input);
+
+  bool validate(Object? input) => parseOutcome(input).isValid;
+
+  bool tryValidate(Object? input) => tryParse(input).isValid;
+
+  Future<bool> validateAsync(Object? input) async =>
+      (await parseOutcomeAsync(input)).isValid;
+
+  Future<bool> tryValidateAsync(Object? input) async =>
+      (await tryParseAsync(input)).isValid;
 }
 
 /// A metadata-only view for third-party schemas; native types keep their type.
 @internal
 final class MetadataSchemaView<I, O> extends Schema<I, O>
-    with AsyncSchema<I, O>, DefaultSchema<I, O>
+    with AsyncSchema<I, O>, ValidationSchema<I, O>, DefaultSchema<I, O>
     implements SchemaGraphNode, ResolvedSchema {
   MetadataSchemaView(this.schema);
   final Schema<I, O> schema;
@@ -61,18 +99,13 @@ final class MetadataSchemaView<I, O> extends Schema<I, O>
   Future<O> parseAsync(Object? input) async =>
       (await parseOutcomeAsync(input)).valueOrThrow;
   @override
-  Future<AcanthisOutcome<O>> parseOutcomeAsync(Object? input) async =>
-      schema is AsyncSchema<I, O>
-      ? (schema as AsyncSchema<I, O>).parseOutcomeAsync(input)
-      : schema.parseOutcome(input);
+  Future<AcanthisOutcome<O>> parseOutcomeAsync(Object? input) =>
+      schema.parseOutcomeAsync(input);
   @override
-  Future<AcanthisOutcome<O>> tryParseAsync(Object? input) async =>
-      schema is AsyncSchema<I, O>
-      ? (schema as AsyncSchema<I, O>).tryParseAsync(input)
-      : schema.tryParse(input);
+  Future<AcanthisOutcome<O>> tryParseAsync(Object? input) =>
+      schema.tryParseAsync(input);
   @override
-  bool get isAsync =>
-      schema is AsyncSchema<I, O> && (schema as AsyncSchema<I, O>).isAsync;
+  bool get isAsync => schema.isAsync;
   @override
   bool get hasDefault =>
       schema is DefaultSchema<I, O> &&
@@ -102,12 +135,16 @@ mixin DefaultSchema<Input, Output> on Schema<Input, Output> {
 }
 
 mixin AsyncSchema<Input, Output> on Schema<Input, Output> {
+  @override
   bool get isAsync => true;
 
+  @override
   Future<Output> parseAsync(Object? input);
 
+  @override
   Future<AcanthisOutcome<Output>> tryParseAsync(Object? input);
 
+  @override
   @internal
   Future<AcanthisOutcome<Output>> parseOutcomeAsync(Object? input) async {
     try {
@@ -144,7 +181,17 @@ mixin TransformableSchema<Input, Output> on Schema<Input, Output> {
 }
 
 mixin ValidationSchema<Input, Output> on Schema<Input, Output> {
-  bool validate(Object? input);
+  @override
+  bool validate(Object? input) => parseOutcome(input).isValid;
 
-  bool tryValidate(Object? input);
+  @override
+  bool tryValidate(Object? input) => tryParse(input).isValid;
+
+  @override
+  Future<bool> validateAsync(Object? input) async =>
+      (await parseOutcomeAsync(input)).isValid;
+
+  @override
+  Future<bool> tryValidateAsync(Object? input) async =>
+      (await tryParseAsync(input)).isValid;
 }

@@ -77,4 +77,4 @@ if (patch.isValid) {
 
 `.patch()` suppresses defaults for omitted fields; it does not merge or persist data. The map spread above applies a shallow update. Define application-specific merging for nested changes. Use `containsKey()` when mapping patch fields individually so omission stays distinct from explicit null.
 
-For async checks, call `await schema.tryParseAsync(decoded)`. Supply request-specific services through [validation context](/contextual-rules#request-context-and-asynchronous-rules). The repository's `example/issue_formatting.dart` demonstrates localized responses and transport.
+For async checks, call `await schema.tryParseAsync(decoded)`. Supply request-specific services through [validation context](/contextual-rules#request-context-and-asynchronous-rules). The repository's `example/04-localization-and-issues/main.dart` demonstrates localized responses and transport.

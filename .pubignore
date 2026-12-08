@@ -1,9 +1,12 @@
 # Development-only repository content.
 /.github/
 /.website/
+/assets/
 /benchmark/
 /coverage/
 /doc/
+/docs/
+/packages/*/*
 /test/
 /tool/
 /bin/

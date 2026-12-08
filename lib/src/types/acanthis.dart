@@ -9,6 +9,7 @@ import 'object.dart';
 import 'record.dart';
 import 'lazy.dart';
 import 'boolean.dart';
+import 'brand.dart';
 import 'literal.dart';
 import 'nullable.dart';
 import 'union.dart';
@@ -19,6 +20,19 @@ import 'class_schema.dart';
 
 abstract class Acanthis {
   static InstanceType<T> instance<T>() => InstanceType<T>();
+  static AcanthisBrand<U, B> brand<U, B>(
+    Schema<Object?, U> inner,
+    B Function(U value) wrap, {
+    required String name,
+    bool includeBrandExtension = false,
+    B? defaultValue,
+  }) => AcanthisBrand<U, B>(
+    inner: inner,
+    wrap: wrap,
+    name: name,
+    includeBrandExtension: includeBrandExtension,
+    defaultValue: defaultValue,
+  );
   static ClassSchemaBuilder<I, T> classSchema<I, T>() =>
       ClassSchemaBuilder<I, T>();
   static AcanthisUnion<T> union<T>(List<Object?> elements) =>

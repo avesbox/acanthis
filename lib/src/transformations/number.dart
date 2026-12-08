@@ -30,8 +30,9 @@ int? exactInteger(num value) {
   final converted = value.toInt();
   if (converted.toDouble() != value) return null;
   // All valid integral doubles round-trip. The one ambiguous native endpoint
-  // is int64.max: it rounds up to 2^63, hiding a saturated positive conversion.
-  if (converted == 0x7fffffffffffffff) {
+  // is 2^63 (9223372036854775808.0): toInt() saturates to int64.max, which
+  // rounds back up to 2^63 when converted to double.
+  if (value >= 9223372036854775808.0) {
     return BigInt.from(converted) == BigInt.from(value) ? converted : null;
   }
   return converted;

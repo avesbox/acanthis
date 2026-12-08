@@ -1,12 +1,12 @@
 ---
-description: Check text length, contents, formats, and case. Transform strings before parsing them.
+description: Validate string lengths, patterns, character sets, and built-in string formats, and apply string transformations.
 ---
 
 # Strings
 
 ## `string()` {#string}
 
-`string()` accepts a Dart `String`. Empty strings are valid unless you add a check.
+`string()` accepts a Dart `String`. Empty strings are valid unless constrained.
 
 ```dart
 final name = string().trim().min(2).max(80);
@@ -14,20 +14,16 @@ print(name.parse(' Ada ')); // Ada
 print(name.validate('A')); // false
 ```
 
-### Length
+## Length & contents
 
 ```dart
-string().min(3);     // At least 3 UTF-16 code units.
-string().max(80);    // At most 80.
-string().length(8);  // Exactly 8.
-string().notEmpty(); // At least 1.
-```
+// Length (UTF-16 code units — Dart String.length)
+string().min(3);
+string().max(80);
+string().length(8);
+string().notEmpty(); // Preferred over legacy alias required()
 
-Length uses Dart's `String.length`, so some emoji count as two code units. `required()` remains a compatibility alias for nonempty text; use `notEmpty()` in new schemas. Object field presence is controlled separately.
-
-### Contents
-
-```dart
+// Substrings, regex & choices
 string().pattern(RegExp(r'^[a-z0-9-]+$'));
 string().contains('dart');
 string().startsWith('acct_');
@@ -36,74 +32,149 @@ string().exact('active');
 string().contained(['draft', 'published']);
 ```
 
-Use `contained()` for string choices or `enumerated()` for enum names.
+Use `enumerated()` to match Dart enum names (with an optional `nameTransformer:`):
 
 ```dart
 enum Status { draft, published }
 
 final status = string().enumerated(Status.values);
-print(status.parse('draft')); // draft, a String.
+print(status.parse('draft')); // 'draft' (a String)
 ```
 
-`nameTransformer:` changes the enum names used for matching. It does not convert the output to an enum value.
-
-### Characters and case
+## Characters & case
 
 ```dart
+// Character sets (pass strict: false to match a substring instead of the full string)
 string().letters();
 string().digits();
 string().alphanumeric();
 string().alphanumericWithSpaces();
 string().specialCharacters();
 string().allCharacters();
+
+// Case checks (validate without modifying the string)
 string().upperCase();
 string().lowerCase();
 string().mixedCase();
 ```
 
-Character-family checks accept `strict: false` to search for a matching character instead of requiring the strict pattern. These are built-in pattern checks; use your own `RegExp` for an application's specific alphabet. Case checks validate text without changing it.
+## String formats {#string-formats}
 
-## Formats {#string-formats}
-
-```dart
-string().email();
-string().url();
-string().uri();
-string().uuid();
-string().cuid();
-string().cuid2();
-string().ulid();
-string().nanoid();
-string().jwt();
-string().base64();
-string().dateTime();
-string().time();
-string().hexColor();
-string().card();
-```
-
-Format checks return strings. A date-time string does not become a `DateTime`; use [dates](/schemas/numbers#dates) for that output. JWT and card checks inspect format; they do not authenticate a token or authorize a payment.
-
-### Email addresses {#emails}
+Built-in format checks validate syntax or checksums and return a `String`. All built-in regex patterns are compiled once and cached.
 
 ```dart
-final email = string().email();
-print(email.validate('ada@example.com')); // true
+// Web & emails
+string().email();      // 'ada@example.com'
+string().url();        // 'https://acanthis.dev' (scheme + host required)
+string().uri();        // 'mailto:ada@example.com' (any valid Dart Uri)
+
+// Identifiers
+string().uuid();       // '550e8400-e29b-41d4-a716-446655440000'
+string().ulid();       // '01ARZ3NDEKTSV4RRFFQ69G5FAV'
+string().cuid();       // 'cjld2cjxh0000qzrmn831i7rn'
+string().cuid2();      // 'tz4a98xxat96iws9zmbrgj3a'
+string().nanoid();     // 'V1StGXR8_Z5jdHi6B-myT'
+
+// Dates & times (return String; use date() for DateTime)
+string().dateTime();   // '2026-01-15T10:30:00Z'
+string().time();       // '14:30' or '14:30:00'
+
+// Tokens & encoding
+string().jwt();        // 3-segment Base64URL JWT structure
+string().base64();     // 'SGVsbG8='
+
+// Financial (format & checksum only)
+string().card();       // 13–19 digits with Luhn checksum
+string().iban();       // 15–34 char electronic IBAN (ISO 7064 Mod 97-10)
+
+// Colors
+string().hexColor();   // '#3b82f6'
 ```
 
-`email()` checks address syntax using the package's email validator. It does not verify ownership or delivery.
+### Emails {#emails}
 
-### Compromised passwords
+To validate email addresses:
 
-`string().uncompromised(lookup: ...)` adds an asynchronous password-range check. Supply a `PasswordRangeLookup` for your range service, and call `tryParseAsync()` or `parseAsync()`. This check needs an external lookup; keep password values out of diagnostic parameters.
+```dart
+email() // Alias for string().email()
+```
+
+By default, the email check uses the [Email Validator](https://pub.dev/packages/email_validator) package which is widely used in Dart/Flutter.
+To customize the email validation, you can provide a `pattern` parameter to the `email()` method.
+
+Acanthis exports several useful regexes you could use.
+
+```dart
+email(pattern: AcanthisRegexes.html5Email) // HTML5 email regex
+email(pattern: AcanthisRegexes.rfc5322Email) // RFC 5322 email regex
+```
+
+### UUIDs
+
+To validate UUIDs, use:
+
+```dart
+uuid() // Alias for string().uuid()
+```
+
+To specify a particular UUID version, pass the `version` parameter:
+
+```dart
+uuid(version: UuidVersion.v4) // Validate only version 4 UUIDs
+
+// for convenience, Acanthis also provides version-specific methods:
+uuidv4() // Alias for string().uuid(version: UuidVersion.v4)
+uuidv7() // Alias for string().uuid(version: UuidVersion.v7)
+```
+
+The RFC 9562/4122 UUID spec requires the first two bits of byte 8 to be 10. Other UUID-like identifiers do not enforce this constraint. To validate any UUID-like identifier:
+
+```dart
+guid() // Alias for string().guid()
+```
+
+### Credit card numbers
+
+Validate a card number with 13–19 digits and a Luhn checksum:
+
+```dart
+final card = card(); // alias for string().card()
+card.parse('4242 4242 4242 4242'); // ✅
+card.parse('424242424242424242'); // ✅
+card.parse('4242-4242-4242-4242'); // ✅
+card.parse('4242  4242 4242 4242'); // ❌ no repeated separators
+```
+
+### IBANs
+
+Validate an IBAN (International Bank Account Number): 2-letter country code, 2 check digits, and 11–30 alphanumeric characters (15–34 total). The checksum is validated using [ISO 7064 Mod 97-10](https://en.wikipedia.org/wiki/International_Bank_Account_Number#Validating_the_IBAN). The country registry is not consulted, so any valid checksum passes regardless of country code.
+
+Electronic format only is accepted (no spaces or separators). Use `.transform(...)` to remove whitespace before validation.
+
+```dart
+final iban = iban(); // alias for string().iban()
+iban.parse('DE44500000000000000000'); // ✅
+iban.parse('DE44 5000 0000 0000 0000 00'); // ❌ spaces not allowed
+iban.parse('DE44500000000000000001'); // ❌ invalid checksum
+```
+
+### Compromised passwords (async)
+
+```dart
+final password = string().min(12).uncompromised();
+final ok = await password.validateAsync('correct-horse-battery-staple');
+```
+
+`uncompromised({PasswordRangeLookup? lookup})` runs asynchronously (use `parseAsync` / `tryParseAsync` / `validateAsync`). On Dart VM/AOT it defaults to the Have I Been Pwned k-anonymity range API over `dart:io` (sending only the first 5 SHA-1 characters). On **Dart Web / Wasm** — or for offline/cached checks — supply a custom `lookup` callback.
 
 ## Transformations
 
 ```dart
-print(string().trim().toLowerCase().parse(' ADA ')); // ada
-string().toUpperCase();
-string().encode(); // Base64 encoding.
-string().decode(); // Base64 decoding.
+string().trim();         // Removes leading/trailing whitespace
+string().toLowerCase();  // Lowercases text
+string().toUpperCase();  // Uppercases text
+string().encode();       // UTF-8 -> Base64
+string().decode();       // Base64 -> UTF-8 (malformed input yields a transform issue)
 ```
 
-Operations run in declaration order. Put `.trim()` before `.min()` when length should be checked after whitespace removal. Use [coercion](/schemas/transformations#type-coercion) to accept supported non-string inputs, or [pipes](/schemas/transformations#pipes) to produce another type.
+Operations execute in declaration order: put `.trim()` before `.min(2)` if length should be checked after trimming. For cross-type conversion or nominal types, see [transforms, pipes & `mapOutput`](/schemas/transformations) and [branding](/branding).

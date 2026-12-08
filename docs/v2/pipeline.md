@@ -1,8 +1,18 @@
-# Typed pipelines
+# Typed pipelines, output mapping, and branding
 
 `source.pipe(target, transform: converter)` validates the source, passes its
 parsed output to the typed converter once, then validates the converted result
-with the target. Parsing returns the target's raw output type. `validate` returns
+with the target. `source.mapOutput(mapper)` is a convenience pipeline mapping
+valid output to a target Dart type `T` without a separate target schema.
+
+`source.brand<B>(wrap, name: ..., includeBrandExtension: false)` creates an
+`AcanthisBrand<U, B>` for nominal extension types or wrapper classes. Unlike
+arbitrary pipelines, brands preserve underlying diagnostic codes/paths, support
+`mockSeeded`, and preserve audited JSON Schema / OpenAPI 3.1 wire representation
+(optionally emitting `x-acanthis-brand` when `includeBrandExtension: true`, and
+rejecting export if brand-level checks or transforms are attached).
+
+Parsing returns the target's raw output type. `validate` returns
 a boolean. Invalid input stops before conversion, including source failures that
 have typed recovery values. Invalid target results retain only the target's
 properly typed recovery, when available.

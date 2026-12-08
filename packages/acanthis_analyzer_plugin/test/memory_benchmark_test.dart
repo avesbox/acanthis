@@ -66,7 +66,7 @@ Future<void> _batch(AcanthisRules rule, int batch) async {
       final iteration = batch * 100 + i;
       final path = harness.write('unit_$iteration', stressSource(iteration));
       final result = await harness.resolve(path);
-      expect(runRules(result, rule), hasLength(3));
+      expect(runRules(result, rule), hasLength(5));
     }
   } finally {
     await harness.dispose();

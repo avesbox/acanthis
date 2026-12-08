@@ -12,7 +12,7 @@ final int quantity = integer().coerce().positive().parse('3');
 final double ratio = doubleType().coerce().between(0.0, 1.0).parse('0.5');
 ```
 
-See `example/v2_number.dart` for a runnable example and a custom message map.
+See `example/main.dart` and `example/07-json-and-openapi-contracts/main.dart` for runnable numeric examples.
 
 ## Operations
 
@@ -99,14 +99,11 @@ parsing entry points. They do not compare the changed V1 parsing/recovery API.
 dart test test/number_test.dart --reporter failures-only
 dart test test/number_test.dart --compiler exe --reporter failures-only
 dart analyze --fatal-infos
-dart run example/v2_number.dart
 ```
 
 Regenerate `test/fixtures/number_v2_reference.json` from the current V2 library with
 `dart run tool/generate_v2_number_reference.dart`. The generator runs directly
-against `lib/`; it does not load V1 or modify the frozen V1 fixture.
+against `lib/`; it does not modify the frozen V1 fixture.
 V2 snapshots record current behavior, so review changes before accepting a new
-baseline. Historical source hashes in
-`number-source-hashes.json` identify the earlier audit snapshot, not the current
-working tree. See the [benchmark guide](../../benchmark/README.md) for current
+baseline. See the [benchmark guide](../../benchmark/README.md) for current
 comparison commands and measurement limits.

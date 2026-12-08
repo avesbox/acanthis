@@ -39,4 +39,39 @@ Build a registry in each module, then import its bindings with `builder.addAll(m
 
 Registration and lookup do not parse, mock, export, or run validation callbacks. Bindings are immutable, but captured application state is not deep-frozen. Each application or isolate owns its registry. No global schema catalog is created automatically, and schema registration does not add metadata entries.
 
-The repository's `example/schema_registry/` directory shows contracts shared across modules. See [metadata](/metadata) for descriptive annotations and the separate metadata registry.
+## Named JSON Schema & OpenAPI bundles
+
+A `SchemaRegistry` can export shared schemas as a single audited bundle with named references instead of inlining duplicates:
+
+```dart
+const addressKey = SchemaKey<Map<String, Object?>, ObjectSchema>('common.address.v1');
+const orderKey = SchemaKey<Map<String, Object?>, ObjectSchema>('commerce.order.v1');
+
+final address = object({'city': string().notEmpty()});
+final order = object({'billing': address, 'shipping': address});
+final registry = (SchemaRegistryBuilder()
+      ..add(addressKey, address)
+      ..add(orderKey, order))
+    .build();
+
+// JSON Schema 2020-12 document referencing #/$defs/common.address.v1
+final jsonDoc = registry.exportJsonSchema(orderKey, mode: AcanthisSchemaMode.input);
+
+// OpenAPI 3.1 components.schemas referencing #/components/schemas/common.address.v1
+final openApi = registry.exportOpenApiComponents(
+  mode: AcanthisSchemaMode.input,
+  roots: [orderKey],
+);
+```
+
+| Bundle API | Output |
+| --- | --- |
+| `exportJsonSchema(rootKey, mode: ...)` | JSON Schema 2020-12 root `$ref` + reachable `$defs` |
+| `exportJsonSchemaBundle(mode: ..., roots: ...)` | JSON Schema 2020-12 `$defs` bundle for selected or all roots |
+| `exportJsonSchemaModesBundle(...)` | Separate input & output `$defs` with collision-checked suffixes |
+| `exportOpenApiComponents(mode: ..., roots: ...)` | OpenAPI 3.1 `components.schemas` with `#/components/schemas/...` refs |
+| `exportOpenApiComponentsBundle(...)` | Separate input & output `components.schemas` with collision-checked suffixes |
+
+Only definitions reachable from the selected roots are audited and emitted, so registering an unrelated unsupported schema never breaks exporting a supported root. Output key ordering is deterministic regardless of registration order, and input/output definitions are never shared across modes.
+
+The repository's `example/06-schema-registry/` directory shows contracts shared across modules and OpenAPI component export. See [metadata](/metadata) for descriptive annotations and the separate metadata registry.

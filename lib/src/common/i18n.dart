@@ -22,6 +22,8 @@ final class AcanthisMessageCatalog {
   /// Bundled defaults for the V2 diagnostic codes.
   static final english = AcanthisMessageCatalog({
     'custom': (_) => 'Invalid value',
+    'refineWithRefs': (_) => 'Invalid value',
+    'refineWithCause': (_) => 'Invalid value',
     'isTrue': (_) => 'Value must be true',
     'isFalse': (_) => 'Value must be false',
     'literal': (p) => p.containsKey('expected')
@@ -29,20 +31,33 @@ final class AcanthisMessageCatalog {
         : 'Value does not match literal',
     'jsonSchema.false': (_) => 'Value is not allowed by this contract',
     'jsonSchema.not': (_) => 'Value matches an excluded contract',
-    'minItems': (p) => 'The list must have at least ${p['minItems']} elements',
-    'maxItems': (p) => 'The list must have at most ${p['maxItems']} elements',
+    'minItems': (p) => p['minItems'] is int
+        ? 'The list must have at least ${p['minItems']} elements'
+        : null,
+    'maxItems': (p) => p['maxItems'] is int
+        ? 'The list must have at most ${p['maxItems']} elements'
+        : null,
     'uniqueItems': (_) => 'The list must have unique items',
-    'length': (p) => 'The list must have exactly ${p['length']} elements',
-    'containsItem': (p) => 'The list must contain ${p['item']}',
-    'anyOf': (p) =>
-        'The list must have at least one of the values in ${p['items']}',
-    'everyOf': (p) => 'The list must contain only values from ${p['items']}',
-    'minProperties': (p) =>
-        'The object must have at least ${p['constraintValue']} properties',
-    'maxProperties': (p) =>
-        'The object must have at most ${p['constraintValue']} properties',
-    'lengthProperties': (p) =>
-        'The object must have exactly ${p['constraintValue']} properties',
+    'length': (p) => p['length'] is int
+        ? 'The list must have exactly ${p['length']} elements'
+        : null,
+    'containsItem': (p) =>
+        p.containsKey('item') ? 'The list must contain ${p['item']}' : null,
+    'anyOf': (p) => p['items'] is List
+        ? 'The list must have at least one of the values in ${p['items']}'
+        : null,
+    'everyOf': (p) => p['items'] is List
+        ? 'The list must contain only values from ${p['items']}'
+        : null,
+    'minProperties': (p) => p['constraintValue'] is int
+        ? 'The object must have at least ${p['constraintValue']} properties'
+        : null,
+    'maxProperties': (p) => p['constraintValue'] is int
+        ? 'The object must have at most ${p['constraintValue']} properties'
+        : null,
+    'lengthProperties': (p) => p['constraintValue'] is int
+        ? 'The object must have exactly ${p['constraintValue']} properties'
+        : null,
     'type': (_) => 'Invalid value type',
     'required': (_) => 'A value is required',
     'unknownKey': (_) => 'Unknown field',
@@ -51,17 +66,19 @@ final class AcanthisMessageCatalog {
     'union': (_) => 'Value does not match any union entry',
     'variantGuard': (_) => 'Variant guard did not match',
     'tuple': (p) =>
-        'Value must have ${p['variadic'] == true ? 'at least ' : ''}${p['length']} elements',
+        p['length'] is int && (p['variadic'] == null || p['variadic'] is bool)
+        ? 'Value must have ${p['variadic'] == true ? 'at least ' : ''}${p['length']} elements'
+        : null,
     'templateLiteral': (_) => 'Value does not match template literal',
     'transform': (_) => 'Could not transform the value',
     'minLength': (p) => _lengthMessage(p, 'at least'),
     'maxLength': (p) => _lengthMessage(p, 'at most'),
     'exactLength': (p) => _lengthMessage(p, 'exactly'),
-    'lte': (p) => _valueMessage(p, 'be less than or equal to'),
-    'gte': (p) => _valueMessage(p, 'be greater than or equal to'),
-    'lt': (p) => _valueMessage(p, 'be less than'),
-    'gt': (p) => _valueMessage(p, 'be greater than'),
-    'between': (p) => p.containsKey('min') && p.containsKey('max')
+    'lte': (p) => _numMessage(p, 'be less than or equal to'),
+    'gte': (p) => _numMessage(p, 'be greater than or equal to'),
+    'lt': (p) => _numMessage(p, 'be less than'),
+    'gt': (p) => _numMessage(p, 'be greater than'),
+    'between': (p) => p['min'] is num && p['max'] is num
         ? 'Value must be between ${p['min']} and ${p['max']}'
         : null,
     'positive': (_) => 'Value must be positive',
@@ -70,7 +87,7 @@ final class AcanthisMessageCatalog {
     'nonnegative': (_) => 'Value must be nonnegative',
     'integer': (_) => 'Value must be an integer',
     'double': (_) => 'Value must be a double',
-    'multipleOf': (p) => _valueMessage(p, 'be a multiple of'),
+    'multipleOf': (p) => _numMessage(p, 'be a multiple of'),
     'finite': (_) => 'Value must be finite',
     'infinite': (_) => 'Value must be infinite',
     'nan': (_) => 'Value must be NaN',
@@ -95,11 +112,13 @@ final class AcanthisMessageCatalog {
     'cuid': (_) => 'Value must be a valid CUID',
     'cuid2': (_) => 'Value must be a valid CUID2',
     'ulid': (_) => 'Value must be a valid ULID',
-    'uuid': (_) => 'Value must be a valid UUID',
+    'uuid': (p) => _uuidMessage(p),
+    'guid': (_) => 'Value must be a valid GUID',
     'nanoid': (_) => 'Value must be a valid Nano ID',
     'jwt': (_) => 'Value must be a valid JWT',
     'base64': (_) => 'Value must be valid Base64',
     'card': (_) => 'Value must be a valid card number',
+    'iban': (_) => 'Value must be a valid IBAN',
     'pattern': (_) => 'Value must match the pattern',
     'letters': (p) => _characterMessage(p, 'letters'),
     'digits': (p) => _characterMessage(p, 'digits'),
@@ -109,13 +128,13 @@ final class AcanthisMessageCatalog {
     'specialCharacters': (p) => _characterMessage(p, 'special characters'),
     'allCharacters': (_) => 'Value contains unsupported characters',
     'contains': (p) => p.containsKey('value')
-        ? _valueMessage(p, 'contain')
+        ? _stringValueMessage(p, 'contain')
         : 'The list must contain a matching item',
-    'startsWith': (p) => _valueMessage(p, 'start with'),
-    'endsWith': (p) => _valueMessage(p, 'end with'),
+    'startsWith': (p) => _stringValueMessage(p, 'start with'),
+    'endsWith': (p) => _stringValueMessage(p, 'end with'),
     'exact': (p) => _valueMessage(p, 'be exactly'),
     'enumerated': (p) {
-      final values = p['values'];
+      final values = p['values'] ?? p['enumValues'];
       return values is List
           ? 'Value must be one of: ${values.join(', ')}'
           : null;
@@ -177,6 +196,8 @@ abstract final class AcanthisMessageCatalogs {
   static final english = AcanthisMessageCatalog.english;
   static final italian = AcanthisMessageCatalog({
     'custom': (_) => 'Valore non valido',
+    'refineWithRefs': (_) => 'Valore non valido',
+    'refineWithCause': (_) => 'Valore non valido',
     'type': (_) => 'Tipo di valore non valido',
     'required': (_) => 'È richiesto un valore',
     'unknownKey': (_) => 'Campo sconosciuto',
@@ -195,31 +216,45 @@ abstract final class AcanthisMessageCatalogs {
     'minLength': (p) => _italianLength(p, 'almeno'),
     'maxLength': (p) => _italianLength(p, 'al massimo'),
     'exactLength': (p) => _italianLength(p, 'esattamente'),
-    'minProperties': (p) =>
-        'L’oggetto deve avere almeno ${p['constraintValue']} proprietà',
-    'maxProperties': (p) =>
-        'L’oggetto deve avere al massimo ${p['constraintValue']} proprietà',
-    'lengthProperties': (p) =>
-        'L’oggetto deve avere esattamente ${p['constraintValue']} proprietà',
-    'minItems': (p) => 'La lista deve avere almeno ${p['minItems']} elementi',
-    'maxItems': (p) =>
-        'La lista deve avere al massimo ${p['maxItems']} elementi',
-    'length': (p) => 'La lista deve avere esattamente ${p['length']} elementi',
+    'minProperties': (p) => p['constraintValue'] is int
+        ? 'L’oggetto deve avere almeno ${p['constraintValue']} proprietà'
+        : null,
+    'maxProperties': (p) => p['constraintValue'] is int
+        ? 'L’oggetto deve avere al massimo ${p['constraintValue']} proprietà'
+        : null,
+    'lengthProperties': (p) => p['constraintValue'] is int
+        ? 'L’oggetto deve avere esattamente ${p['constraintValue']} proprietà'
+        : null,
+    'minItems': (p) => p['minItems'] is int
+        ? 'La lista deve avere almeno ${p['minItems']} elementi'
+        : null,
+    'maxItems': (p) => p['maxItems'] is int
+        ? 'La lista deve avere al massimo ${p['maxItems']} elementi'
+        : null,
+    'length': (p) => p['length'] is int
+        ? 'La lista deve avere esattamente ${p['length']} elementi'
+        : null,
     'uniqueItems': (_) => 'La lista deve avere elementi unici',
-    'containsItem': (p) => 'La lista deve contenere ${p['item']}',
-    'anyOf': (p) =>
-        'La lista deve contenere almeno uno dei valori in ${p['items']}',
-    'everyOf': (p) => 'La lista deve contenere solo valori da ${p['items']}',
+    'containsItem': (p) =>
+        p.containsKey('item') ? 'La lista deve contenere ${p['item']}' : null,
+    'anyOf': (p) => p['items'] is List
+        ? 'La lista deve contenere almeno uno dei valori in ${p['items']}'
+        : null,
+    'everyOf': (p) => p['items'] is List
+        ? 'La lista deve contenere solo valori da ${p['items']}'
+        : null,
     'variantGuard': (_) => 'Il guardiano della variante non corrisponde',
     'tuple': (p) =>
-        'Il valore deve avere ${p['variadic'] == true ? 'almeno ' : ''}${p['length']} elementi',
+        p['length'] is int && (p['variadic'] == null || p['variadic'] is bool)
+        ? 'Il valore deve avere ${p['variadic'] == true ? 'almeno ' : ''}${p['length']} elementi'
+        : null,
     'templateLiteral': (_) => 'Il valore non corrisponde al modello letterale',
     'transform': (_) => 'Impossibile trasformare il valore',
-    'lte': (p) => _valueMessage(p, 'essere minore o uguale a'),
-    'gte': (p) => _valueMessage(p, 'essere maggiore o uguale a'),
-    'lt': (p) => _valueMessage(p, 'essere minore di'),
-    'gt': (p) => _valueMessage(p, 'essere maggiore di'),
-    'between': (p) => p.containsKey('min') && p.containsKey('max')
+    'lte': (p) => _numMessage(p, 'essere minore o uguale a', italian: true),
+    'gte': (p) => _numMessage(p, 'essere maggiore o uguale a', italian: true),
+    'lt': (p) => _numMessage(p, 'essere minore di', italian: true),
+    'gt': (p) => _numMessage(p, 'essere maggiore di', italian: true),
+    'between': (p) => p['min'] is num && p['max'] is num
         ? 'Il valore deve essere tra ${p['min']} e ${p['max']}'
         : null,
     'positive': (_) => 'Il valore deve essere positivo',
@@ -228,7 +263,7 @@ abstract final class AcanthisMessageCatalogs {
     'nonnegative': (_) => 'Il valore deve essere non negativo',
     'integer': (_) => 'Il valore deve essere un intero',
     'double': (_) => 'Il valore deve essere un double',
-    'multipleOf': (p) => _valueMessage(p, 'essere un multiplo di'),
+    'multipleOf': (p) => _numMessage(p, 'essere un multiplo di', italian: true),
     'finite': (_) => 'Il valore deve essere finito',
     'infinite': (_) => 'Il valore deve essere infinito',
     'nan': (_) => 'Il valore deve essere NaN',
@@ -251,27 +286,31 @@ abstract final class AcanthisMessageCatalogs {
     'cuid': (_) => 'Il valore deve essere un CUID valido',
     'cuid2': (_) => 'Il valore deve essere un CUID2 valido',
     'ulid': (_) => 'Il valore deve essere un ULID valido',
-    'uuid': (_) => 'Il valore deve essere un UUID valido',
+    'uuid': (p) => _uuidMessage(p, italian: true),
+    'guid': (_) => 'Il valore deve essere un GUID valido',
     'nanoid': (_) => 'Il valore deve essere un Nano ID valido',
     'jwt': (_) => 'Il valore deve essere un JWT valido',
     'base64': (_) => 'Il valore deve essere Base64 valido',
     'card': (_) => 'Il valore deve essere un numero di carta valido',
+    'iban': (_) => 'Il valore deve essere un IBAN valido',
     'pattern': (_) => 'Il valore deve corrispondere al pattern',
-    'letters': (p) => _characterMessage(p, 'lettere'),
-    'digits': (p) => _characterMessage(p, 'cifre'),
-    'alphanumeric': (p) => _characterMessage(p, 'caratteri alfanumerici'),
+    'letters': (p) => _characterMessage(p, 'lettere', italian: true),
+    'digits': (p) => _characterMessage(p, 'cifre', italian: true),
+    'alphanumeric': (p) =>
+        _characterMessage(p, 'caratteri alfanumerici', italian: true),
     'alphanumericWithSpaces': (p) =>
-        _characterMessage(p, 'caratteri alfanumerici e spazi'),
-    'specialCharacters': (p) => _characterMessage(p, 'caratteri speciali'),
+        _characterMessage(p, 'caratteri alfanumerici e spazi', italian: true),
+    'specialCharacters': (p) =>
+        _characterMessage(p, 'caratteri speciali', italian: true),
     'allCharacters': (_) => 'Il valore contiene caratteri non supportati',
     'contains': (p) => p.containsKey('value')
-        ? _valueMessage(p, 'contenere')
+        ? _stringValueMessage(p, 'contenere', italian: true)
         : 'La lista deve contenere almeno un elemento corrispondente',
-    'startsWith': (p) => _valueMessage(p, 'iniziare con'),
-    'endsWith': (p) => _valueMessage(p, 'finire con'),
-    'exact': (p) => _valueMessage(p, 'essere esattamente'),
+    'startsWith': (p) => _stringValueMessage(p, 'iniziare con', italian: true),
+    'endsWith': (p) => _stringValueMessage(p, 'finire con', italian: true),
+    'exact': (p) => _valueMessage(p, 'essere esattamente', italian: true),
     'enumerated': (p) {
-      final values = p['values'];
+      final values = p['values'] ?? p['enumValues'];
       return values is List
           ? 'Il valore deve essere uno di: ${values.join(', ')}'
           : null;
@@ -344,8 +383,51 @@ String? _lengthMessage(Map<String, Object?> parameters, String relation) {
       '${limit == 1 ? 'character' : 'characters'}';
 }
 
-String _characterMessage(Map<String, Object?> p, String characters) =>
-    'Value must contain ${p['strict'] == true ? 'only ' : ''}$characters';
+String? _characterMessage(
+  Map<String, Object?> p,
+  String characters, {
+  bool italian = false,
+}) {
+  final strict = p['strict'];
+  if (strict != null && strict is! bool) return null;
+  return italian
+      ? 'Il valore deve contenere ${strict == true ? 'solo ' : ''}$characters'
+      : 'Value must contain ${strict == true ? 'only ' : ''}$characters';
+}
 
-String? _valueMessage(Map<String, Object?> p, String relation) =>
-    p.containsKey('value') ? 'Value must $relation ${p['value']}' : null;
+String? _uuidMessage(Map<String, Object?> p, {bool italian = false}) {
+  final version = p['version'];
+  if (version == null) {
+    return italian
+        ? 'Il valore deve essere un UUID valido'
+        : 'Value must be a valid UUID';
+  }
+  if (version is! String || version.isEmpty) return null;
+  return italian
+      ? 'Il valore deve essere un UUID $version valido'
+      : 'Value must be a valid UUID $version';
+}
+
+String? _numMessage(
+  Map<String, Object?> p,
+  String relation, {
+  bool italian = false,
+}) => p['value'] is num
+    ? '${italian ? 'Il valore deve' : 'Value must'} $relation ${p['value']}'
+    : null;
+
+String? _stringValueMessage(
+  Map<String, Object?> p,
+  String relation, {
+  bool italian = false,
+}) => p['value'] is String
+    ? '${italian ? 'Il valore deve' : 'Value must'} $relation ${p['value']}'
+    : null;
+
+String? _valueMessage(
+  Map<String, Object?> p,
+  String relation, {
+  bool italian = false,
+}) => p.containsKey('value')
+    ? '${italian ? 'Il valore deve' : 'Value must'} $relation ${p['value']}'
+    : null;

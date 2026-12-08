@@ -1,18 +1,15 @@
-name: example
-description: A sample command-line application.
-version: 1.0.0
-publish_to: 'none'
-# repository: https://github.com/my_org/my_repo
+name: acanthis_examples
+description: Runnable examples demonstrating Acanthis validation, rules, live sessions, localization, branding, registries, contracts, and mocking.
+version: 2.1.0
+publish_to: none
 
 environment:
-  sdk: ^3.3.0
+  sdk: '>=3.13.0 <4.0.0'
 
-# Add regular dependencies here.
 dependencies:
   acanthis:
     path: ../
-  # path: ^1.8.0
 
 dev_dependencies:
-  lints: ^3.0.0
-  test: ^1.24.0
+  lints: ^6.0.0
+  test: ^1.28.0

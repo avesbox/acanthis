@@ -66,9 +66,10 @@ atomically; `build()` returns an independent immutable ordered snapshot.
 `SchemaRegistryException` and `SchemaRegistryError`, separately from validation.
 Registration never parses, mocks, exports, resolves lazy fields, or executes
 callbacks, and does not add metadata. Registries have explicit application
-ownership and retain their bound schemas. See `example/schema_registry` for
-cross-module composition and `test/schema_registry_test.dart` for binding and
-lookup checks.
+ownership and retain their bound schemas. See `example/06-schema-registry/` for
+cross-module composition and named OpenAPI component export, and
+`test/schema_registry_test.dart` / `test/schema_registry_export_test.dart` for
+binding, lookup, and R4/R5 export checks.
 
 ## Bounded mocks
 
@@ -129,7 +130,7 @@ scalars, lists, maps or instances with described fields. Provider candidates are
 bounded before parsing and outputs afterward. Union bounds conservatively
 inspect all matching output shapes without rerunning validation callbacks.
 Provider exceptions propagate and cancellation is checked around callbacks.
-See `example/seeded_generators.dart` for custom regex and nested pipeline mocks.
+See `example/08-seeded-mocking/main.dart` for custom regex and nested pipeline mocks.
 
 Limits default to `maxAttempts: 64`, `maxDepth: 16`,
 `maxCollectionLength: 256`, and `maxNodes: 4096`. All must be positive; maximum

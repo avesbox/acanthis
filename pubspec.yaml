@@ -20,8 +20,7 @@ environment:
 dependencies:
   email_validator: ^3.0.0
   crypto: ^3.0.7
-  meta: ^1.19.0
-  nanoid2: ^2.1.0
+  meta: ^1.15.0
   
 dev_dependencies:
   lints: ^6.0.0

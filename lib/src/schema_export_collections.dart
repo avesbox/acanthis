@@ -3,6 +3,9 @@ part of 'schema_export.dart';
 String _exportPath(String path, Object segment) =>
     '$path/${segment.toString().replaceAll('~', '~0').replaceAll('/', '~1')}';
 
+String _escapeRefSegment(String segment) =>
+    segment.replaceAll('~', '~0').replaceAll('/', '~1');
+
 final class _DefaultAudit {
   _DefaultAudit(this.schema, this.value, this.path);
   final Schema<Object?, Object?> schema;
@@ -11,15 +14,27 @@ final class _DefaultAudit {
 }
 
 /// Per-export graph state. Only recursive nodes need definitions; normal fields
-/// stay inline. No input callbacks are invoked while auditing a collection.
+/// stay inline unless registered in a named bundle. No input callbacks are
+/// invoked while auditing a collection.
 final class _CollectionExport {
-  _CollectionExport(this.mode, {this.auditDefaults = true});
+  _CollectionExport(
+    this.mode, {
+    this.auditDefaults = true,
+    this.refPrefix = r'#/$defs',
+    this.namedSchemas,
+    Set<String>? reservedNames,
+  }) : _reservedNames = reservedNames ?? <String>{};
   final AcanthisSchemaMode mode;
   final bool auditDefaults;
+  final String refPrefix;
+  final Map<Schema<Object?, Object?>, String>? namedSchemas;
+  final Set<String> _reservedNames;
   bool hasMetadata = false;
+  int _anonCounter = 0;
   final _ids = HashMap<Schema<Object?, Object?>, String>.identity();
   final _active = HashSet<Schema<Object?, Object?>>.identity();
   final _recursive = HashSet<Schema<Object?, Object?>>.identity();
+  final _namedEmitted = HashSet<Schema<Object?, Object?>>.identity();
   final _bodies =
       HashMap<Schema<Object?, Object?>, Map<String, Object?>>.identity();
   final _rawBodies =
@@ -31,35 +46,62 @@ final class _CollectionExport {
   Never bad(String path, String reason) =>
       throw AcanthisSchemaExportException(path, reason);
 
+  String _allocateAnonName(String prefix) {
+    while (true) {
+      final candidate = '$prefix${_anonCounter++}';
+      if (!_reservedNames.contains(candidate) &&
+          !_defs.containsKey(candidate)) {
+        _reservedNames.add(candidate);
+        return candidate;
+      }
+    }
+  }
+
+  void _auditDefaultsForRoots(List<Schema<Object?, Object?>> roots) {
+    if (!auditDefaults || _defaults.isEmpty) return;
+    final input = mode == AcanthisSchemaMode.input && refPrefix == r'#/$defs'
+        ? this
+        : _CollectionExport(
+            AcanthisSchemaMode.input,
+            auditDefaults: false,
+            refPrefix: r'#/$defs',
+            namedSchemas: namedSchemas == null
+                ? null
+                : (HashMap<Schema<Object?, Object?>, String>.identity()
+                    ..addAll(namedSchemas!)),
+            reservedNames: Set<String>.of(_reservedNames),
+          );
+    if (!identical(input, this)) {
+      for (final root in roots) {
+        input.node(root, '');
+      }
+    }
+    for (final entry in _defaults) {
+      final definition = {
+        ...input._rawBodies[entry.schema]!,
+        if (input._defs.isNotEmpty) r'$defs': input._defs,
+      };
+      // Validate against the audited input program, without executing the
+      // native parser. Descendant defaults are audited independently.
+      try {
+        _validators.add((fromJsonSchema(definition), entry));
+      } on AcanthisSchemaImportException {
+        bad(
+          entry.path,
+          'The default contract exceeds the supported audit limits.',
+        );
+      }
+    }
+    revalidateDefaults();
+  }
+
   Map<String, Object?> build(Schema<Object?, Object?> root) {
     final body = node(root, '');
     final result = <String, Object?>{
       ...body,
       if (_defs.isNotEmpty) r'$defs': _defs,
     };
-    if (auditDefaults && _defaults.isNotEmpty) {
-      final input = mode == AcanthisSchemaMode.input
-          ? this
-          : _CollectionExport(AcanthisSchemaMode.input, auditDefaults: false);
-      if (!identical(input, this)) input.build(root);
-      for (final entry in _defaults) {
-        final definition = {
-          ...input._rawBodies[entry.schema]!,
-          if (input._defs.isNotEmpty) r'$defs': input._defs,
-        };
-        // Validate against the audited input program, without executing the
-        // native parser. Descendant defaults are audited independently.
-        try {
-          _validators.add((fromJsonSchema(definition), entry));
-        } on AcanthisSchemaImportException {
-          bad(
-            entry.path,
-            'The default contract exceeds the supported audit limits.',
-          );
-        }
-      }
-      revalidateDefaults();
-    }
+    _auditDefaultsForRoots([root]);
     return result;
   }
 
@@ -75,10 +117,54 @@ final class _CollectionExport {
   }
 
   Map<String, Object?> ref(Schema<Object?, Object?> schema) => {
-    r'$ref': '#/\$defs/${_ids[schema]}',
+    r'$ref': '$refPrefix/${_escapeRefSegment(_ids[schema]!)}',
   };
 
+  void _emitNamed(Schema<Object?, Object?> schema, String name, String path) {
+    if (!_namedEmitted.add(schema)) return;
+    _ids[schema] = name;
+    ObjectSchema? boundAlias;
+    if (schema is ObjectSchema &&
+        schema.fields.values.any((field) => field is LazyEntry)) {
+      boundAlias = schema.lazyBinding.parent;
+      if (!identical(boundAlias, schema)) {
+        namedSchemas![boundAlias] = name;
+        _namedEmitted.add(boundAlias);
+        _ids[boundAlias] = name;
+      } else {
+        boundAlias = null;
+      }
+    }
+    if (_ids.length > 4096 || _active.length > 64) {
+      bad(path, 'Schema graph exceeds the 4096-node/64-level export limit.');
+    }
+    _active.add(schema);
+    if (boundAlias != null) _active.add(boundAlias);
+    try {
+      final described = describe(schema, path);
+      hasMetadata = hasMetadata || schema.metadataEntry != null;
+      final annotations = _metadataAnnotations(schema, path);
+      final body = annotations.isEmpty
+          ? described
+          : {...described, ...annotations};
+      _bodies[schema] = body;
+      if (boundAlias != null) _bodies[boundAlias] = body;
+      _defs[name] = body;
+    } on AcanthisSchemaExportException catch (error) {
+      if (error.path.isNotEmpty || path.isEmpty) rethrow;
+      throw AcanthisSchemaExportException(path, error.reason);
+    } finally {
+      _active.remove(schema);
+      if (boundAlias != null) _active.remove(boundAlias);
+    }
+  }
+
   Map<String, Object?> node(Schema<Object?, Object?> schema, String path) {
+    final named = namedSchemas?[schema];
+    if (named != null) {
+      _emitNamed(schema, named, path);
+      return {r'$ref': '$refPrefix/${_escapeRefSegment(named)}'};
+    }
     if (_active.contains(schema)) {
       _recursive.add(schema);
       return ref(schema);
@@ -89,7 +175,9 @@ final class _CollectionExport {
           ? ref(schema)
           : _compileCopy(existing)();
     }
-    _ids[schema] = 's${_ids.length}';
+    _ids[schema] = namedSchemas == null
+        ? 's${_ids.length}'
+        : _allocateAnonName('_s');
     if (_ids.length > 4096 || _active.length > 64) {
       bad(path, 'Schema graph exceeds the 4096-node/64-level export limit.');
     }
@@ -618,9 +706,35 @@ final class _CollectionExport {
         ),
       }, path);
     }
+    if (schema is AcanthisBrand<Object?, Object?>) {
+      if (schema.hasOperations) {
+        bad(
+          path,
+          'Brand checks, transformations, or async validation have no audited JSON contract.',
+        );
+      }
+      if (schema.includeBrandExtension &&
+          (schema.metadataEntry?.otherProperties?.containsKey(
+                'x-acanthis-brand',
+              ) ??
+              false)) {
+        bad(
+          path,
+          'Metadata x-acanthis-brand conflicts with includeBrandExtension.',
+        );
+      }
+      final innerBody = node(schema.inner, path);
+      final body = schema.includeBrandExtension
+          ? {...innerBody, 'x-acanthis-brand': schema.brandName}
+          : innerBody;
+      return withDefault(schema, body, path);
+    }
     if (schema is AcanthisJsonContract) {
       final definition = schema.exportDefinition();
-      final name = 'import${_ids[schema]}';
+      final name = namedSchemas == null
+          ? 'import${_ids[schema]}'
+          : _allocateAnonName('_import');
+      final escapedName = _escapeRefSegment(name);
       var hasReferences = false;
       Object? rebase(Object? value) {
         if (value is! Map<String, Object?>) return value;
@@ -629,14 +743,14 @@ final class _CollectionExport {
             entry.key: switch (entry.key) {
               r'$ref' => (() {
                 hasReferences = true;
-                return '#/\$defs/$name${(entry.value as String).substring(1)}';
+                return '$refPrefix/$escapedName${(entry.value as String).substring(1)}';
               })(),
               'properties' || r'$defs' => {
                 for (final child
                     in (entry.value as Map<String, Object?>).entries)
                   child.key: rebase(child.value),
               },
-              'allOf' || 'anyOf' => [
+              'allOf' || 'anyOf' || 'prefixItems' => [
                 for (final child in entry.value as List) rebase(child),
               ],
               'not' ||
@@ -652,7 +766,7 @@ final class _CollectionExport {
       final rebased = rebase(definition) as Map<String, Object?>;
       if (!hasReferences) return rebased;
       _defs[name] = rebased;
-      return {r'$ref': '#/\$defs/$name'};
+      return {r'$ref': '$refPrefix/$escapedName'};
     }
     return _exportPrimitive(schema, mode);
   }

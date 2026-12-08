@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'common/schema.dart';
-import 'common/schema_graph.dart';
 import 'common/validation_scope.dart';
 import 'common/results.dart';
 import 'types/boolean.dart';
+import 'types/brand.dart';
 import 'types/date.dart';
 import 'types/list.dart';
 import 'types/lazy.dart';
@@ -74,8 +74,9 @@ extension AcanthisSeededMock<I, O> on Schema<I, O> {
       HashMap.identity()..addAll(generators),
     );
     final pipeline =
-        this is AcanthisPipeline && !generator.generators.containsKey(this)
-        ? this as AcanthisPipeline
+        (this is AcanthisPipeline || this is AcanthisBrand) &&
+            !generator.generators.containsKey(this)
+        ? this
         : null;
     generator.audit(this, 0, HashSet.identity());
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
@@ -91,7 +92,9 @@ extension AcanthisSeededMock<I, O> on Schema<I, O> {
             result.value,
             0,
             HashSet.identity(),
-            schema: pipeline?.outType ?? this,
+            schema: pipeline is AcanthisPipeline
+                ? (pipeline as AcanthisPipeline).outType
+                : this,
           );
           return result.value as O;
         }
@@ -150,6 +153,17 @@ final class _Generator {
       auditOutputOperations(schema, depth);
       auditPipelineInput(schema.inType, depth + 1, seen);
       auditOutputShape(schema.outType, depth + 1, HashSet.identity());
+    } else if (schema is AcanthisBrand) {
+      if (generators.containsKey(schema)) {
+        audit(schema, depth, seen);
+        return;
+      }
+      hasConversions = true;
+      spend(depth);
+      if (!seen.add(schema)) return;
+      if (schema.hasLocalAsync) fail('Async callbacks are unsupported');
+      auditOutputOperations(schema, depth);
+      auditPipelineInput(schema.inner, depth + 1, seen);
     } else {
       audit(schema, depth, seen);
     }
@@ -204,6 +218,12 @@ final class _Generator {
       if (!input.isValid) return AcanthisInvalid.withoutValue(input.issues);
       return schema.mockFromParsedInput(input.value);
     }
+    if (schema is AcanthisBrand) {
+      spend(depth);
+      final input = pipelineCandidate(schema.inner, depth + 1);
+      if (!input.isValid) return AcanthisInvalid.withoutValue(input.issues);
+      return schema.mockFromParsedInput(input.value);
+    }
     return schema.tryParse(generate(schema, depth));
   }
 
@@ -220,6 +240,9 @@ final class _Generator {
           : (schema as MetadataSchemaView).schema;
     }
     final output = schema;
+    if (output is AcanthisBrand) {
+      return output.acceptsOutput(value);
+    }
     if (output is AcanthisNullable) {
       return value == null || outputMatches(output.element, value, depth + 1);
     }
@@ -240,7 +263,14 @@ final class _Generator {
           value.every((item) => outputMatches(output.element, item, depth + 1));
     }
     if (output is AcanthisTuple) {
-      if (value is! List || value.length < output.elements.length) return false;
+      final minLen = output.isVariadic
+          ? output.elements.length - 1
+          : output.elements.length;
+      if (value is! List ||
+          value.length < minLen ||
+          (!output.isVariadic && value.length != output.elements.length)) {
+        return false;
+      }
       for (var i = 0; i < value.length; i++) {
         if (output.elements.isEmpty ||
             !outputMatches(
@@ -325,6 +355,10 @@ final class _Generator {
       }
       spend(depth);
     }
+    if (schema is AcanthisBrand && schema.acceptsOutput(item)) {
+      if (scalar(item)) value(item);
+      return;
+    }
     if (scalar(item) && schema is! InstanceType) {
       value(item);
       return;
@@ -381,7 +415,8 @@ final class _Generator {
     int depth,
     Set<Schema<Object?, Object?>> seen,
   ) {
-    if (schema is AcanthisPipeline && !generators.containsKey(schema)) {
+    if ((schema is AcanthisPipeline || schema is AcanthisBrand) &&
+        !generators.containsKey(schema)) {
       auditPipelineInput(schema, depth, seen);
       return;
     }
@@ -452,6 +487,7 @@ final class _Generator {
             UriStringCheck,
             UrlStringCheck,
             PatternUuidStringChecks,
+            PatternGuidStringChecks,
             DateTimeStringCheck,
             PatternBase64StringChecks,
             NotEmptyStringCheck,
@@ -554,6 +590,7 @@ final class _Generator {
     }
     if (schema is MetadataSchemaView) return generate(schema.schema, depth);
     if (schema is AcanthisPipeline) return generate(schema.inType, depth + 1);
+    if (schema is AcanthisBrand) return generate(schema.inner, depth + 1);
     final constraints = checks(schema);
     if (schema is InstanceType) {
       final fields = <String, Object?>{};
@@ -778,7 +815,24 @@ final class _Generator {
       if (check is NonNegativeNumberCheck) lower(0, false);
       if (check is NegativeNumberCheck) upper(0, true);
       if (check is NonPositiveNumberCheck) upper(0, false);
-      if (check is MultipleOfCheck) multiple = check.value.abs();
+      if (check is MultipleOfCheck) {
+        final step = check.value.abs();
+        if (step <= 0 || step > 9007199254740991) {
+          fail('Multiple-of step exceeds the numeric sampling range');
+        }
+        if (multiple == null) {
+          multiple = step;
+        } else {
+          final combined =
+              (BigInt.from(multiple) ~/
+                  BigInt.from(multiple).gcd(BigInt.from(step))) *
+              BigInt.from(step);
+          if (combined > BigInt.from(9007199254740991)) {
+            fail('Multiple-of step exceeds the numeric sampling range');
+          }
+          multiple = combined.toInt();
+        }
+      }
     }
     if (!lowerSet && upperSet && high < low) low = high - 1000;
     if (!upperSet && lowerSet && low > high) high = low + 1000;
@@ -842,10 +896,21 @@ final class _Generator {
       final count = length(max(low, 13), high);
       return '${letters(count - 12)}@example.com';
     }
-    if (constraints.any((c) => c is PatternUuidStringChecks)) {
+    final uuidChecks = constraints.whereType<PatternUuidStringChecks>();
+    if (uuidChecks.isNotEmpty) {
+      final version = uuidChecks
+          .map((c) => c.version)
+          .firstWhere((v) => v != null, orElse: () => null);
+      final versionNibble = version == null ? 4 : version.index + 1;
       final bytes = List.generate(16, (_) => random.nextInt(256));
-      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[6] = (bytes[6] & 15) | (versionNibble << 4);
       bytes[8] = (bytes[8] & 63) | 128;
+      final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+          '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+    }
+    if (constraints.any((c) => c is PatternGuidStringChecks)) {
+      final bytes = List.generate(16, (_) => random.nextInt(256));
       final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
           '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';

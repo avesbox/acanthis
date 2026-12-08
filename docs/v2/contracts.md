@@ -67,8 +67,10 @@ The importer compiles these contracts directly; it does not require public
 fluent object, list, boolean, or nullable schema implementations:
 
 - JSON `type` and type arrays, including mathematical `integer` (accepts 1.0).
-- `const`, `enum`, numeric bounds, Unicode code-point string length bounds.
-- Array `items`, length bounds, and structural JSON `uniqueItems` equality.
+- `const`, `enum`, numeric bounds, Unicode code-point string length bounds, and
+  `pattern` (reporting issues with code `pattern` and `{'regExp': pattern}`).
+- Array `items`, `prefixItems`, length bounds, and structural JSON `uniqueItems`
+  equality.
 - Object `properties`, `required`, property count bounds, and
   `additionalProperties` (boolean or schema).
 - Object `propertyNames` and array `contains`, including recursive schemas.
@@ -80,10 +82,16 @@ fluent object, list, boolean, or nullable schema implementations:
   `deprecated`, `readOnly`, `writeOnly`) are preserved without changing parsing.
 
 The importer rejects unknown/misspelled or unsupported keywords, including
-`format`, `pattern`, `multipleOf`, `oneOf`, conditional/unevaluated keywords,
+`format`, `multipleOf`, `oneOf`, conditional/unevaluated keywords,
 `$id`, and OpenAPI 3.0 `nullable`. It never silently drops validation. Errors
 are `AcanthisSchemaImportException` with an escaped JSON Pointer to the contract
 location and a reason.
+
+Native strict export also supports `string().enumerated(...)`
+(`EnumeratedStringCheck`), representation-preserving `AcanthisBrand` schemas
+(with optional `x-acanthis-brand`), and `SchemaRegistry` R4/R5 named bundles
+(`exportJsonSchema`, `exportJsonSchemaBundle`, `exportJsonSchemaModesBundle`,
+`exportOpenApiComponents`, `exportOpenApiComponentsBundle`).
 
 Compilation snapshots and freezes the definition. Import once and reuse the
 result; no schema-map interpretation occurs in the parsing loop. Successful
@@ -214,10 +222,9 @@ instead of rebuilding it for every input.
 ```powershell
 dart test --reporter failures-only
 dart test test/contract_test.dart --compiler exe --reporter failures-only
-dart run example/v2_contract.dart
+dart run example/07-json-and-openapi-contracts/main.dart
 # Optional oracle regeneration: requires jsonschema/openapi-schema-validator.
 dart run tool/generate_v2_contract_reference.dart [path-to-python]
 ```
 
-The full current suite targets V2. Archived V1 code remains under `v1/` for
-explicit compatibility and benchmark comparisons.
+The full current suite targets V2.

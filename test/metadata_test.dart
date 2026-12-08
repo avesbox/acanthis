@@ -190,10 +190,12 @@ void main() {
     );
     expect(external.metadataEntry, isNull);
     expect(annotated.parse('x'), 'x');
-    expect(
-      await (annotated as AsyncSchema<Object?, String>).parseAsync('x'),
-      'x',
-    );
+    expect(annotated, isA<ValidationSchema<Object?, String>>());
+    expect(annotated.validate('x'), isTrue);
+    expect(annotated.tryValidate('x'), isTrue);
+    expect(await annotated.validateAsync('x'), isTrue);
+    expect(await annotated.tryValidateAsync('x'), isTrue);
+    expect(await annotated.parseAsync('x'), 'x');
   });
 
   test('metadata registry keeps explicit lifecycle separate from typed schema bindings', () {

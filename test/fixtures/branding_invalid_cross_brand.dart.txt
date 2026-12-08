@@ -1,0 +1,11 @@
+import 'package:acanthis/acanthis.dart';
+
+extension type const Email._(String value) {}
+extension type const UserId._(String value) {}
+
+void acceptEmail(Email email) => print(email.value);
+
+void main() {
+  final id = string().notEmpty().brand(UserId._, name: 'UserId').parse('u1');
+  acceptEmail(id);
+}

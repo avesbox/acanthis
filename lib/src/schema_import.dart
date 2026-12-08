@@ -62,13 +62,6 @@ final class AcanthisJsonContract extends Schema<Object?, Object?>
   @override
   Future<AcanthisOutcome<Object?>> tryParseAsync(Object? input) async =>
       tryParse(input);
-  @override
-  bool validate(Object? input) => parseOutcome(input).isValid;
-  @override
-  bool tryValidate(Object? input) => tryParse(input).isValid;
-
-  Future<bool> validateAsync(Object? input) async => validate(input);
-  Future<bool> tryValidateAsync(Object? input) async => tryValidate(input);
 
   AcanthisOutcome<Object?> _run(Object? input, bool collect) {
     AcanthisValidationScope.current.throwIfCancelled();
@@ -551,7 +544,7 @@ final class _Compiler {
         }
         node.assertions.add(
           _Assertion((v) => v is! String || expression.hasMatch(v), 'pattern', {
-            'pattern': pattern,
+            'regExp': pattern,
           }),
         );
       }
@@ -803,6 +796,10 @@ final class _JsonKey {
   @override
   int get hashCode => _hash(value);
   static int _hash(Object? value) => switch (value) {
+    int() => BigInt.from(value).hashCode,
+    double() when value.isFinite && value == value.truncateToDouble() =>
+      BigInt.from(value).hashCode,
+    double() when value == 0 => BigInt.zero.hashCode,
     List() => Object.hashAll(value.map(_hash)),
     Map() => Object.hashAllUnordered(
       value.entries.map((e) => Object.hash(e.key, _hash(e.value))),

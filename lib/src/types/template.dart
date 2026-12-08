@@ -6,7 +6,7 @@ import '../common/schema.dart';
 import '../common/schema_operations.dart';
 import '../common/value_schema.dart';
 import '../common/schema_graph.dart';
-import '../schema_export.dart';
+import '../schema_import.dart';
 import 'number.dart';
 import 'boolean.dart';
 import 'literal.dart';
@@ -251,7 +251,11 @@ AcanthisOutcome<Object?> _segment(
   }
   if (!_shapeMatcher(schema)(text)) {
     return AcanthisInvalid<Object?>.withoutValue([
-      AcanthisIssue(path: [], code: 'templateLiteral'),
+      AcanthisIssue(
+        path: [],
+        code: 'templateLiteral',
+        parameters: {'pattern': _partPattern(schema)},
+      ),
     ]);
   }
   final value = schema is AcanthisNullable && text == 'null'
@@ -284,7 +288,11 @@ Future<AcanthisOutcome<Object?>> _segmentAsync(
   }
   if (!_shapeMatcher(schema)(text)) {
     return AcanthisInvalid<Object?>.withoutValue([
-      AcanthisIssue(path: [], code: 'templateLiteral'),
+      AcanthisIssue(
+        path: [],
+        code: 'templateLiteral',
+        parameters: {'pattern': _partPattern(schema)},
+      ),
     ]);
   }
   final value = schema is AcanthisNullable && text == 'null'
@@ -412,7 +420,13 @@ String _partPattern(Schema<Object?, Object?> part) {
     }
     return part is AcanthisInt ? r'-?\d+' : r'-?\d+(?:\.\d+)?';
   }
-  return _schemaPattern(part.toOpenApiSchema(mode: AcanthisSchemaMode.input));
+  if (part is ResolvedSchema) {
+    return _partPattern((part as ResolvedSchema).resolvedSchema);
+  }
+  if (part is AcanthisJsonContract) {
+    return _schemaPattern(part.exportDefinition());
+  }
+  throw ArgumentError('Template segments require scalar schema patterns');
 }
 
 String _inline(String pattern) {

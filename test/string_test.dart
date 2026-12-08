@@ -103,7 +103,8 @@ void main() {
   for (final baseline in ['v1', 'v2']) {
     test('all string predicates match the $baseline randomized reference', () {
       final reference = jsonDecode(
-        File('test/fixtures/string_${baseline}_reference.json').readAsStringSync(),
+        File('test/fixtures/string_${baseline}_reference.json')
+            .readAsStringSync(),
       ) as Map<String, dynamic>;
       final inputs = stringCorpus(
         seed: reference['seed'] as int,
@@ -115,7 +116,10 @@ void main() {
         reference['corpus_sha256'],
       );
       final cases = reference['cases'] as Map<String, dynamic>;
-      expect(cases.keys, unorderedEquals(stringCases().map((entry) => entry['name'])));
+      expect(
+        cases.keys,
+        unorderedEquals(stringCases().map((entry) => entry['name'])),
+      );
       if (baseline == 'v2') expect(reference['implementation'], 'v2');
       for (final entry in cases.entries) {
         final schema = buildStringCase(entry.key);
@@ -544,5 +548,340 @@ void main() {
     final failure = HttpException('Service unavailable');
     final schema = string().uncompromised(lookup: (_) async => throw failure);
     await expectLater(schema.tryParseAsync('password'), throwsA(same(failure)));
+  });
+
+  test('iban validates ISO 13616 / ISO 7064 Mod 97-10 rules', () {
+    final schema = string().iban();
+    const validIbans = [
+      'GB82WEST12345698765432',
+      'gb82west12345698765432', // lowercase case-insensitive
+      'DE89370400440532013000',
+      'IT60X0542811101000000123456',
+      'FR1420041010050500013M02606',
+      'NL91ABNA0417164300',
+      'NO9386011117947', // 15 chars (shortest official IBAN)
+      'ES9121000418450200051332',
+    ];
+    for (final iban in validIbans) {
+      expect(schema.validate(iban), isTrue, reason: iban);
+    }
+
+    // Build an IBAN with check digits 98 and its algebraically equivalent 01 twin.
+    // Both satisfy mod 97 == 1, but ISO 7064 Mod 97-10 forbids check digits 00, 01, 99.
+    final baseRemainder = (BigInt.parse('161100') % BigInt.from(97))
+        .toInt(); // 00000000000 + GB00
+    // Shift BBAN so remainder becomes 0 -> check digits = 98 - 0 = 98.
+    late String bbanFor98;
+    for (var n = 0; n < 97; n++) {
+      final candidate = n.toString().padLeft(11, '0');
+      final numValue = BigInt.parse('${candidate}161100');
+      if (numValue % BigInt.from(97) == BigInt.zero) {
+        bbanFor98 = candidate;
+        break;
+      }
+    }
+    expect(baseRemainder, isNonZero);
+    final valid98 = 'GB98$bbanFor98';
+    final invalid01 = 'GB01$bbanFor98';
+    expect(IbanStringCheck().isIso7064Mod97(invalid01), isTrue);
+    expect(schema.validate(valid98), isTrue);
+    expect(schema.validate(invalid01), isFalse);
+
+    const invalidIbans = [
+      '',
+      'GB82WEST12345698765433', // wrong check digit
+      'GB82WEST12345698765423', // transposed digits
+      'GB00WEST12345698765432', // forbidden check digits 00
+      'GB99WEST12345698765432', // forbidden check digits 99
+      'GB82WEST123456', // 14 chars (too short)
+      'GB82WEST123456987654320000000000000', // 35 chars (too long)
+      '1282WEST12345698765432', // non-letter country code
+      'GB82 WEST 1234 5698 7654 32', // spaces not allowed in electronic format
+    ];
+    for (final iban in invalidIbans) {
+      final outcome = schema.tryParse(iban);
+      expect(outcome.isValid, isFalse, reason: iban);
+      expect(outcome.issues.single.code, AcanthisIssueCodes.iban);
+      expect(outcome.issues.single.message, 'Value must be a valid IBAN');
+      expect(
+        outcome.issues.single.formatMessage(
+          catalog: AcanthisMessageCatalogs.italian,
+        ),
+        'Il valore deve essere un IBAN valido',
+      );
+    }
+  });
+
+  test('uuid validates RFC 9562 versions, nil/max UUIDs, and frozen parameters', () {
+    final anyUuid = string().uuid();
+    const nilUuid = '00000000-0000-0000-0000-000000000000';
+    const maxUuidLower = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+    const maxUuidUpper = 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF';
+
+    String sampleFor(UuidVersion version, {bool upper = false}) {
+      final nibble = version.name.substring(1);
+      final value = '550e8400-e29b-${nibble}1d4-a716-446655440000';
+      return upper ? value.toUpperCase() : value;
+    }
+
+    expect(anyUuid.validate(nilUuid), isTrue);
+    expect(anyUuid.validate(maxUuidLower), isTrue);
+    expect(anyUuid.validate(maxUuidUpper), isTrue);
+    for (final version in UuidVersion.values) {
+      expect(anyUuid.validate(sampleFor(version)), isTrue, reason: version.name);
+      expect(
+        anyUuid.validate(sampleFor(version, upper: true)),
+        isTrue,
+        reason: '${version.name} upper',
+      );
+    }
+
+    for (final invalid in [
+      '550e8400-e29b-01d4-a716-446655440000', // version 0
+      '550e8400-e29b-91d4-a716-446655440000', // version 9
+      '550e8400-e29b-41d4-7716-446655440000', // invalid variant 7
+      '550e8400-e29b-41d4-c716-446655440000', // invalid variant c
+      'not-a-uuid',
+    ]) {
+      final outcome = anyUuid.tryParse(invalid);
+      expect(outcome.isValid, isFalse, reason: invalid);
+      expect(outcome.issues.single.code, AcanthisIssueCodes.uuid);
+      expect(outcome.issues.single.parameters, isEmpty);
+      expect(outcome.issues.single.message, 'Value must be a valid UUID');
+      expect(
+        outcome.issues.single.formatMessage(
+          catalog: AcanthisMessageCatalogs.italian,
+        ),
+        'Il valore deve essere un UUID valido',
+      );
+    }
+
+    final checks = {
+      for (final version in UuidVersion.values)
+        version: PatternUuidStringChecks(version: version),
+    };
+    for (final version in UuidVersion.values) {
+      final check = checks[version]!;
+      expect(check.version, version);
+      expect(check.parameters, {'version': version.name});
+      expect(
+        () => check.parameters['version'] = 'mutated',
+        throwsUnsupportedError,
+      );
+
+      final schema = string().uuid(version: version);
+      expect(schema.validate(sampleFor(version)), isTrue);
+      expect(schema.validate(sampleFor(version, upper: true)), isTrue);
+      expect(schema.validate(nilUuid), isFalse);
+      expect(schema.validate(maxUuidLower), isFalse);
+      expect(schema.validate(maxUuidUpper), isFalse);
+
+      for (final other in UuidVersion.values) {
+        if (other == version) continue;
+        final outcome = schema.tryParse(sampleFor(other));
+        expect(
+          outcome.isValid,
+          isFalse,
+          reason: '${version.name} should reject ${other.name}',
+        );
+        expect(outcome.issues.single.code, AcanthisIssueCodes.uuid);
+        expect(outcome.issues.single.parameters, {'version': version.name});
+        expect(
+          outcome.issues.single.message,
+          'Value must be a valid UUID ${version.name}',
+        );
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere un UUID ${version.name} valido',
+        );
+      }
+    }
+  });
+
+  test('guid accepts any 8-4-4-4-12 hex identifier and reports localized issues', () {
+    final schema = string().guid();
+    const validGuids = [
+      '00000000-0000-0000-0000-000000000000',
+      'ffffffff-ffff-ffff-ffff-ffffffffffff',
+      'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF',
+      '550e8400-e29b-41d4-a716-446655440000',
+      '550e8400-e29b-01d4-0716-446655440000', // non-RFC-9562 version 0 & variant 0
+      '550e8400-e29b-91d4-f716-446655440000', // non-RFC-9562 version 9 & variant f
+      '12345678-9abc-DEF0-1234-56789ABCDEF0', // mixed case
+    ];
+    for (final guid in validGuids) {
+      expect(schema.validate(guid), isTrue, reason: guid);
+    }
+
+    const invalidGuids = [
+      '',
+      '550e8400',
+      '550e8400e29b41d4a716446655440000', // missing hyphens
+      '550e8400-e29b-41d4-a716-44665544000g', // non-hex char
+      '550e8400-e29b-41d4-a716-44665544000', // too short
+      '550e8400-e29b-41d4-a716-4466554400000', // too long
+      '{550e8400-e29b-41d4-a716-446655440000}', // braces not allowed
+    ];
+    for (final guid in invalidGuids) {
+      final outcome = schema.tryParse(guid);
+      expect(outcome.isValid, isFalse, reason: guid);
+      expect(outcome.issues.single.code, AcanthisIssueCodes.guid);
+      expect(outcome.issues.single.parameters, isEmpty);
+      expect(outcome.issues.single.message, 'Value must be a valid GUID');
+      expect(
+        outcome.issues.single.formatMessage(
+          catalog: AcanthisMessageCatalogs.italian,
+        ),
+        'Il valore deve essere un GUID valido',
+      );
+    }
+
+    final check = PatternGuidStringChecks();
+    expect(check.parameters, isEmpty);
+    expect(() => check.parameters['k'] = 'v', throwsUnsupportedError);
+  });
+
+  test('email, iban, and card shorthands match string() builders and chain fluently', () async {
+    final emailSchema = email();
+    expect(emailSchema.checks.single, isA<EmailStringCheck>());
+    expect((emailSchema.checks.single as EmailStringCheck).pattern, isNull);
+    expect(emailSchema.parseResult('user@example.com').value, 'user@example.com');
+    expect(emailSchema.validate('first.last+tag@sub.example.co'), isTrue);
+    expect((await emailSchema.tryParseAsync('user@example.com')).isValid, isTrue);
+    expect(emailSchema.tryParse(123).issues.single.code, AcanthisIssueCodes.type);
+    final invalidEmail = emailSchema.tryParse('not-an-email');
+    expect(invalidEmail.isValid, isFalse);
+    expect(invalidEmail.issues.single.code, AcanthisIssueCodes.email);
+    expect(
+      invalidEmail.issues.single.message,
+      'Value must be a valid email address',
+    );
+    expect(
+      invalidEmail.issues.single.formatMessage(
+        catalog: AcanthisMessageCatalogs.italian,
+      ),
+      'Il valore deve essere un indirizzo email valido',
+    );
+    expect(
+      email().toLowerCase().parseResult('USER@EXAMPLE.COM').value,
+      'user@example.com',
+    );
+
+    final ibanSchema = iban();
+    expect(ibanSchema.checks.single, isA<IbanStringCheck>());
+    expect(
+      ibanSchema.parseResult('GB82WEST12345698765432').value,
+      'GB82WEST12345698765432',
+    );
+    expect(ibanSchema.validate('DE89370400440532013000'), isTrue);
+    expect(
+      (await ibanSchema.tryParseAsync('GB82WEST12345698765432')).isValid,
+      isTrue,
+    );
+    expect(ibanSchema.tryParse(null).issues.single.code, AcanthisIssueCodes.type);
+    final invalidIban = ibanSchema.tryParse('GB82WEST12345698765433');
+    expect(invalidIban.isValid, isFalse);
+    expect(invalidIban.issues.single.code, AcanthisIssueCodes.iban);
+    expect(invalidIban.issues.single.message, 'Value must be a valid IBAN');
+    expect(
+      invalidIban.issues.single.formatMessage(
+        catalog: AcanthisMessageCatalogs.italian,
+      ),
+      'Il valore deve essere un IBAN valido',
+    );
+    expect(iban().startsWith('DE').validate('DE89370400440532013000'), isTrue);
+    expect(iban().startsWith('DE').validate('GB82WEST12345698765432'), isFalse);
+
+    final cardSchema = card();
+    expect(cardSchema.checks.single, isA<CardStringCheck>());
+    expect(
+      cardSchema.parseResult('4532015112830366').value,
+      '4532015112830366',
+    );
+    expect(cardSchema.validate('4532-0151-1283-0366'), isTrue);
+    expect(cardSchema.validate('4532 0151 1283 0366'), isTrue);
+    expect(
+      (await cardSchema.tryParseAsync('4532015112830366')).isValid,
+      isTrue,
+    );
+    expect(cardSchema.tryParse(42).issues.single.code, AcanthisIssueCodes.type);
+    for (final invalid in [
+      '',
+      '4532015112830367', // bad Luhn check digit
+      '123456789012', // 12 digits (too short)
+      '12345678901234567890', // 20 digits (too long)
+    ]) {
+      final invalidCard = cardSchema.tryParse(invalid);
+      expect(invalidCard.isValid, isFalse, reason: invalid);
+      expect(invalidCard.issues.single.code, AcanthisIssueCodes.card);
+      expect(
+        invalidCard.issues.single.message,
+        'Value must be a valid card number',
+      );
+      expect(
+        invalidCard.issues.single.formatMessage(
+          catalog: AcanthisMessageCatalogs.italian,
+        ),
+        'Il valore deve essere un numero di carta valido',
+      );
+    }
+    expect(card().min(19).validate('4532-0151-1283-0366'), isTrue);
+    expect(card().min(19).validate('4532015112830366'), isFalse);
+  });
+
+  test('email supports custom RegExp patterns on both string().email() and email()', () async {
+    final corporatePattern = RegExp(
+      r'^[a-z0-9._%+-]+@acme\.com$',
+      caseSensitive: false,
+    );
+    final localhostPattern = RegExp(r'^[^@\s]+@localhost$');
+
+    for (final schema in [
+      string().email(pattern: corporatePattern),
+      email(pattern: corporatePattern),
+    ]) {
+      final check = schema.checks.single as EmailStringCheck;
+      expect(check.pattern, same(corporatePattern));
+      expect(schema.validate('alice@acme.com'), isTrue);
+      expect(schema.validate('ALICE.DOE@ACME.COM'), isTrue);
+      expect((await schema.tryParseAsync('alice@acme.com')).isValid, isTrue);
+
+      for (final rejected in [
+        'alice@example.com', // valid standard email, excluded by pattern
+        'not-an-email',
+        '',
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.email);
+        expect(outcome.issues.single.parameters, isEmpty);
+        expect(
+          outcome.issues.single.message,
+          'Value must be a valid email address',
+        );
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere un indirizzo email valido',
+        );
+      }
+    }
+
+    // Custom pattern replaces EmailValidator rather than intersecting with it.
+    expect(email().validate('admin@localhost'), isFalse);
+    for (final schema in [
+      string().email(pattern: localhostPattern),
+      email(pattern: localhostPattern),
+    ]) {
+      expect(schema.validate('admin@localhost'), isTrue);
+      expect(schema.validate('admin@example.com'), isFalse);
+      expect(
+        schema.tryParse('admin@example.com').issues.single.code,
+        AcanthisIssueCodes.email,
+      );
+    }
   });
 }

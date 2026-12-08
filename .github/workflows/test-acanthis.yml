@@ -43,7 +43,7 @@ jobs:
 
       - name: Run analyzer plugin tests
         working-directory: packages/acanthis_analyzer_plugin
-        run: dart test test/plugin_test.dart
+        run: dart test
 
       - uses: actions/setup-python@v5
         with:

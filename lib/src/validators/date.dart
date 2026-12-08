@@ -19,7 +19,7 @@ sealed class DateCheck implements Check<DateTime> {
 }
 
 /// Date checks for Min Date
-class MinDateCheck extends DateCheck {
+final class MinDateCheck extends DateCheck {
   final DateTime value;
 
   MinDateCheck(this.value) : super('min', parameters: {'value': value});
@@ -31,7 +31,7 @@ class MinDateCheck extends DateCheck {
 }
 
 /// Date checks for Max Date
-class MaxDateCheck extends DateCheck {
+final class MaxDateCheck extends DateCheck {
   final DateTime value;
 
   MaxDateCheck(this.value) : super('max', parameters: {'value': value});
@@ -43,10 +43,7 @@ class MaxDateCheck extends DateCheck {
 }
 
 /// Date checks for difference from now
-class DiffersFromNowCheck extends DateCheck {
-  @override
-  Map<String, Object?> get parameters => {'difference': difference};
-
+final class DiffersFromNowCheck extends DateCheck {
   final Duration difference;
 
   DiffersFromNowCheck(this.difference)
@@ -59,13 +56,7 @@ class DiffersFromNowCheck extends DateCheck {
 }
 
 /// Date checks for difference from a specific date
-class DiffersFromCheck extends DateCheck {
-  @override
-  Map<String, Object?> get parameters => {
-    'fromDate': fromDate,
-    'difference': difference,
-  };
-
+final class DiffersFromCheck extends DateCheck {
   final DateTime fromDate;
   final Duration difference;
 

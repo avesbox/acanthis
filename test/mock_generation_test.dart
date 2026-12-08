@@ -150,7 +150,11 @@ void main() {
   test('common formats are seeded, validated and length bounded', () {
     final schemas = [
       string().uuid(),
+      string().uuid(version: UuidVersion.v4),
+      string().uuid(version: UuidVersion.v7),
       string().uuid().length(36),
+      string().guid(),
+      string().guid().length(36),
       string().url(),
       string().url().min(25).max(30),
       string().uri(),

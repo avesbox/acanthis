@@ -66,5 +66,5 @@ Messages are resolved at presentation time. Format a caught `ValidationError`
 inside the desired locale scope, or format its issues with an explicit catalog;
 the exception does not capture a request's locale or context.
 
-See `example/localization.dart` for a runnable example using date diagnostics,
+See `example/04-localization-and-issues/main.dart` for a runnable example using date diagnostics,
 regional overrides and field formatting.

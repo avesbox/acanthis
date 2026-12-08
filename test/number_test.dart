@@ -286,24 +286,28 @@ void main() {
     predicateTests<int>(baseline, 'int', integer, 1, 4);
     predicateTests<double>(baseline, 'double', doubleType, 1.0, 4.0);
 
-    test('$baseline numeric reference corpus matches its captured fingerprint', () {
-      final reference = jsonDecode(
-        File('test/fixtures/number_${baseline}_reference.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
-      final corpus = numericCorpus(
-        seed: reference['seed'] as int,
-        samples: reference['samples'] as int,
-      );
-      expect(corpus.length, reference['corpus_size']);
-      expect(
-        sha256
-            .convert(utf8.encode(jsonEncode(numericCorpusTokens(corpus))))
-            .toString(),
-        reference['corpus_sha256'],
-      );
-      expect((reference['cases'] as Map).length, numberChecks.length * 3);
-      if (baseline == 'v2') expect(reference['implementation'], 'v2');
-    });
+    test(
+      '$baseline numeric reference corpus matches its captured fingerprint',
+      () {
+        final reference = jsonDecode(
+          File('test/fixtures/number_${baseline}_reference.json')
+              .readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final corpus = numericCorpus(
+          seed: reference['seed'] as int,
+          samples: reference['samples'] as int,
+        );
+        expect(corpus.length, reference['corpus_size']);
+        expect(
+          sha256
+              .convert(utf8.encode(jsonEncode(numericCorpusTokens(corpus))))
+              .toString(),
+          reference['corpus_sha256'],
+        );
+        expect((reference['cases'] as Map).length, numberChecks.length * 3);
+        if (baseline == 'v2') expect(reference['implementation'], 'v2');
+      },
+    );
   }
   executionTests<num>(number, 2, 4);
   executionTests<int>(integer, 2, 4);

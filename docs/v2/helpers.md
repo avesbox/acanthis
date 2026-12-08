@@ -42,4 +42,4 @@ the immutable issues.
 `toTransport` returns `{version: 1, issues: [...]}` and never formats messages or
 includes recovery values. Presentation methods accept V2's `catalog:` parameter
 and inherit the existing locale/catalog precedence. Formatting never reruns
-validation. See `example/issue_formatting.dart` for a complete example.
+validation. See `example/04-localization-and-issues/main.dart` for a complete example.

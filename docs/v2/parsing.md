@@ -42,12 +42,14 @@ print(result.isValid); // false
 print(result.issues.first.code); // positive
 ```
 
-These contracts apply to strings, numeric types, booleans, nullable and literal
-schemas, lists, objects, records, bound lazy schemas and imported JSON/OpenAPI
-contracts. See [boolean, nullable and literal](boolean-nullable-literal.md) for
-their composition mixins and defaults. Imported contracts can return
-null or false as successful raw values; neither value is a failure sentinel.
-Input map/list reuse follows the [collection contract](collections.md).
+These contracts live directly on `Schema<Input, Output>` and apply to strings,
+numeric types, booleans, dates, nullable and literal schemas, lists, objects,
+records, tuples, unions, templates, instances, pipelines, branded schemas, bound
+lazy schemas, metadata views, and imported JSON/OpenAPI contracts. See
+[boolean, nullable and literal](boolean-nullable-literal.md) for their
+composition mixins and defaults. Imported contracts can return null or false as
+successful raw values; neither value is a failure sentinel. Input map/list reuse
+follows the [collection contract](collections.md).
 
 During migration, replace `schema.parse(input).value` with `schema.parse(input)`.
 Use `validate` for a boolean, `tryParse` for diagnostics, or catch `ValidationError`

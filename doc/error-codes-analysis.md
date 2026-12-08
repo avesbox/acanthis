@@ -37,8 +37,7 @@ Schema integration tests passed**, and **1 Flutter widget test passed**. Package
 integration, Flutter, and diagnostic-benchmark analyzers are clean. The website
 build and registry static-rejection/Windows AOT checks also passed. JIT/AOT
 measurements are retained. See [integration reproduction commands](../integration/README.md)
-and [performance measurements](../benchmark/error-contract/README.md). The two
-Standard Schema packages are separately examined in [their comparison](standard-schema-analysis.md).
+and [performance measurements](../benchmark/error-contract/README.md).
 
 ### Historical findings (2026-09-29)
 

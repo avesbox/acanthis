@@ -11,7 +11,7 @@ import '../common/fast_schema.dart';
 import 'list.dart';
 import 'nullable.dart';
 
-/// An immutable ordered string schema. Parsing contexts belong to invocations.
+/// An immutable ordered date schema. Parsing contexts belong to invocations.
 /// [parse] stops after the first failing operation; [tryParse] collects checks
 /// on the current value, stopping at a transformation boundary after failure.
 final class AcanthisDate extends Schema<DateTime, DateTime>
@@ -146,18 +146,6 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
   Future<AcanthisOutcome<DateTime>> tryParseAsync(Object? input) =>
       _runAsync(input, collect: true);
 
-  @override
-  bool validate(Object? input) => parseOutcome(input).isValid;
-
-  @override
-  bool tryValidate(Object? input) => tryParse(input).isValid;
-
-  Future<bool> validateAsync(Object? input) async =>
-      (await parseOutcomeAsync(input)).isValid;
-
-  Future<bool> tryValidateAsync(Object? input) async =>
-      (await tryParseAsync(input)).isValid;
-
   DateTime? _decodeInput(Object? input) {
     input ??= defaultValue;
     if (input is DateTime) return input;
@@ -260,7 +248,8 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
       withCheck(DiffersFromCheck(fromDate, difference));
 }
 
-/// Construct a strict date schema; opt into scalar/string coercion with coerce().
+/// Construct a date schema accepting [DateTime] or ISO-8601 [String] values;
+/// opt into numeric millisecond timestamp coercion with [AcanthisDate.coerce].
 AcanthisDate date() => AcanthisDate();
 
 final class _DateRun {

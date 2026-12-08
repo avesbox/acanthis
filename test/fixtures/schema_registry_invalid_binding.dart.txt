@@ -1,0 +1,6 @@
+import 'package:acanthis/acanthis.dart';
+
+void main() {
+  const key = SchemaKey<String, AcanthisString>('name');
+  SchemaRegistryBuilder().add(key, integer());
+}

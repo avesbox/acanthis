@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:acanthis/acanthis.dart';
 import 'package:test/test.dart';
@@ -7,9 +8,11 @@ void main() {
   test('English and Italian cover the complete built-in code vocabulary', () {
     for (final code in AcanthisIssueCodes.values) {
       final parameters = <String, Object?>{
-        'value': code == 'min' || code == 'max'
-            ? '2025-01-01T00:00:00.000Z'
-            : 3,
+        'value': switch (code) {
+          'min' || 'max' => '2025-01-01T00:00:00.000Z',
+          'contains' || 'startsWith' || 'endsWith' => 'a',
+          _ => 3,
+        },
         'expected': 'tag',
         'min': 1,
         'max': 5,
@@ -32,6 +35,9 @@ void main() {
         expect(message, isNotNull, reason: code);
         expect(message, isNotEmpty, reason: code);
         expect(message, isNot(code), reason: code);
+        if (identical(catalog, AcanthisMessageCatalogs.italian)) {
+          expect(message, isNot(startsWith('Value must')), reason: code);
+        }
       }
     }
   });
@@ -367,6 +373,150 @@ void main() {
           ),
         );
       });
+    },
+  );
+
+  test('parameterized builders decline missing or malformed parameters in both locales', () {
+    const parameterized = <String, Map<String, Object?>>{
+      'minItems': {'minItems': 'bad'},
+      'maxItems': {'maxItems': 'bad'},
+      'length': {'length': 'bad'},
+      'anyOf': {'items': 'bad'},
+      'everyOf': {'items': 'bad'},
+      'minProperties': {'constraintValue': 'bad'},
+      'maxProperties': {'constraintValue': 'bad'},
+      'lengthProperties': {'constraintValue': 'bad'},
+      'tuple': {'length': 'bad'},
+      'minLength': {'value': 'bad'},
+      'maxLength': {'value': 'bad'},
+      'exactLength': {'value': 'bad'},
+      'lte': {'value': 'bad'},
+      'gte': {'value': 'bad'},
+      'lt': {'value': 'bad'},
+      'gt': {'value': 'bad'},
+      'between': {'min': 'bad', 'max': 5},
+      'multipleOf': {'value': 'bad'},
+      'contains': {'value': 42},
+      'startsWith': {'value': 42},
+      'endsWith': {'value': 42},
+      'enumerated': {'values': 'bad'},
+      'min': {'value': 'not-a-date'},
+      'max': {'value': 'not-a-date'},
+      'differsFrom': {'difference': 'bad', 'fromDate': 'not-a-date'},
+      'differsFromNow': {'difference': 'bad'},
+      'letters': {'strict': 'yes'},
+    };
+    for (final catalog in [
+      AcanthisMessageCatalogs.english,
+      AcanthisMessageCatalogs.italian,
+    ]) {
+      for (final entry in parameterized.entries) {
+        expect(
+          catalog.resolve(entry.key, entry.value),
+          isNull,
+          reason: '${entry.key} with malformed ${entry.value}',
+        );
+        if (entry.key != 'contains' && entry.key != 'letters') {
+          expect(
+            catalog.resolve(entry.key, const {}),
+            isNull,
+            reason: '${entry.key} with empty parameters',
+          );
+        }
+      }
+      expect(catalog.resolve('containsItem', const {}), isNull);
+      expect(
+        catalog.resolve('tuple', const {'length': 2, 'variadic': 'yes'}),
+        isNull,
+      );
+      expect(
+        catalog.resolve('enumerated', const {
+          'enumValues': ['a', 'b'],
+        }),
+        contains('a, b'),
+      );
+    }
+  });
+
+  test('AcanthisI18n.configure defaults are isolated per isolate', () async {
+    final previous = AcanthisI18n.configure(
+      AcanthisLocaleConfig.forLocale('it'),
+    );
+    try {
+      expect(AcanthisI18n.defaults.locale, 'it');
+      final remoteLocale = await Isolate.run(() {
+        final initial = AcanthisI18n.defaults.locale;
+        final message = string().min(3).tryParse('x').issues.single.message;
+        return (initial, message);
+      });
+      expect(remoteLocale.$1, isEmpty);
+      expect(remoteLocale.$2, 'Value must contain at least 3 characters');
+    } finally {
+      AcanthisI18n.configure(previous);
+    }
+  });
+
+  test(
+    'real built-in producers emit registered codes and localize cleanly',
+    () {
+      final cases = <(Schema<Object?, Object?>, Object?)>[
+        (string().min(2).max(1).length(3).email().pattern('^a\$'), 'z'),
+        (number().gte(5).lte(1).between(2, 4).multipleOf(2).positive(), -3),
+        (integer(), 'bad'),
+        (doubleType(), 'bad'),
+        (boolean().isTrue(), false),
+        (date().min(DateTime.utc(2025)), DateTime.utc(2024)),
+        (
+          list(string()).min(2).contains('a').anyOf(['a']).everyOf(['a']),
+          ['b'],
+        ),
+        (
+          object({'a': string()}).unknownKeys(AcanthisUnknownKeys.reject),
+          {'b': 1},
+        ),
+        (record(string().toLowerCase(), integer()), {'A': 1, 'a': 2}),
+        (tuple([string(), integer()]), ['only']),
+        (union<Object?>([literal('a')]), 'b'),
+        (template(['id-', integer()]), 'bad'),
+        (string().pipe(integer(), transform: int.parse), 'bad'),
+        (
+          instance<String>()
+              .withRefs((r) => r.ref('len', (s) => s.length))
+              .refineWithRefs((_, _) => false, 'bad ref')
+              .refineWithCause((_, _) => 'bad cause'),
+          'ok',
+        ),
+        (fromJsonSchema({'pattern': '^a\$'}), 'b'),
+        (fromJsonSchema(false), 1),
+        (fromJsonSchema({'not': <String, Object?>{}}), 1),
+        (
+          fromJsonSchema({
+            'contains': {'type': 'boolean'},
+          }),
+          [1],
+        ),
+      ];
+      for (final (schema, input) in cases) {
+        final result = schema.tryParse(input);
+        expect(result.isValid, isFalse);
+        for (final issue in result.issues) {
+          expect(AcanthisIssueCodes.values, contains(issue.code));
+          for (final catalog in [
+            AcanthisMessageCatalogs.english,
+            AcanthisMessageCatalogs.italian,
+          ]) {
+            final formatted = issue.formatMessage(catalog: catalog);
+            expect(formatted, isNotEmpty);
+            expect(formatted, isNot(contains('null')));
+          }
+        }
+      }
+      final importedPattern = fromJsonSchema({'pattern': '^a\$'})
+          .tryParse('b')
+          .issues
+          .single;
+      expect(importedPattern.code, AcanthisIssueCodes.pattern);
+      expect(importedPattern.parameters, {'regExp': '^a\$'});
     },
   );
 }

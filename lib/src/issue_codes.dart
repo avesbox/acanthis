@@ -18,6 +18,7 @@ abstract final class AcanthisIssueCodes {
   static const String cuid2 = 'cuid2';
   static const String ulid = 'ulid';
   static const String uuid = 'uuid';
+  static const String guid = 'guid';
   static const String nanoid = 'nanoid';
   static const String jwt = 'jwt';
   static const String base64 = 'base64';
@@ -30,6 +31,7 @@ abstract final class AcanthisIssueCodes {
   static const String startsWith = 'startsWith';
   static const String endsWith = 'endsWith';
   static const String card = 'card';
+  static const String iban = 'iban';
   static const String upperCase = 'upperCase';
   static const String lowerCase = 'lowerCase';
   static const String mixedCase = 'mixedCase';
@@ -79,6 +81,8 @@ abstract final class AcanthisIssueCodes {
   static const String variantGuard = 'variantGuard';
   static const String transform = 'transform';
   static const String custom = 'custom';
+  static const String refineWithRefs = 'refineWithRefs';
+  static const String refineWithCause = 'refineWithCause';
   static const String containsItem = 'containsItem';
   static const String duplicateKey = 'duplicateKey';
   static const String jsonSchemaFalse = 'jsonSchema.false';
@@ -103,6 +107,7 @@ abstract final class AcanthisIssueCodes {
     cuid2,
     ulid,
     uuid,
+    guid,
     nanoid,
     jwt,
     base64,
@@ -115,6 +120,7 @@ abstract final class AcanthisIssueCodes {
     startsWith,
     endsWith,
     card,
+    iban,
     upperCase,
     lowerCase,
     mixedCase,
@@ -164,6 +170,8 @@ abstract final class AcanthisIssueCodes {
     variantGuard,
     transform,
     custom,
+    refineWithRefs,
+    refineWithCause,
     containsItem,
     duplicateKey,
     jsonSchemaFalse,

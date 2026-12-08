@@ -1,0 +1,7 @@
+extension type const Email._(String value) {}
+
+void acceptEmail(Email email) => print(email.value);
+
+void main() {
+  acceptEmail('raw@example.com');
+}

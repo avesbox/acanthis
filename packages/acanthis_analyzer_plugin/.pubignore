@@ -1,0 +1,30 @@
+# Re-include package files excluded from the root acanthis archive.
+!pubspec.yaml
+!README.md
+!CHANGELOG.md
+!LICENSE
+!lib/
+!lib/**
+!example/
+!example/pubspec.yaml
+!example/analysis_options.yaml
+!example/lib/
+!example/lib/**
+
+# Development and generated artifacts.
+.dart_tool/
+.packages
+.pub/
+build/
+pubspec.lock
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+/dart_test.yaml
+/analysis_options.yaml
+/test/
+/example/.dart_tool/
+/example/pubspec.lock

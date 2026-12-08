@@ -42,17 +42,41 @@ void main() {
     },
   );
 
-  test('checked-in passthrough example reports only the async guard', () async {
+  test('checked-in example reports all intentional warnings', () async {
     final source = File('example/lib/example.dart').readAsStringSync();
     final result = await harness.resolve(
       harness.write('example_regression', source),
     );
     expect(result.diagnostics, isEmpty);
     final diagnostics = runRules(result, AcanthisRules());
-    expect(diagnostics, hasLength(1));
-    expect(diagnostics.single.code, 'acanthis_sync_parse_async_schema');
+    expect(diagnostics, hasLength(16));
     expect(
-      diagnostics.single.offset,
+      diagnostics.where((d) => d.code == 'invalid_literal_schema_input'),
+      hasLength(4),
+    );
+    expect(
+      diagnostics.where((d) => d.code == 'out_of_sync_schema_dto'),
+      isEmpty,
+    );
+    final run = await Process.run(Platform.resolvedExecutable, [
+      '--enable-asserts',
+      result.path,
+    ]);
+    expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
+    expect(
+      diagnostics.where((d) => d.code == 'acanthis_unknown_key'),
+      hasLength(6),
+    );
+    expect(
+      diagnostics.where((d) => d.code == 'acanthis_contradictory_constraints'),
+      hasLength(4),
+    );
+    final async = diagnostics.where(
+      (d) => d.code == 'acanthis_sync_parse_async_schema',
+    );
+    expect(async, hasLength(2));
+    expect(
+      async.first.offset,
       source.indexOf('userSchema.parse') + 'userSchema.'.length,
     );
   });
@@ -251,7 +275,7 @@ final userSchema = object({'name': string(), 'age': integer(),
     'generator rejects invalid or conflicting getters and escapes dollars',
     () {
       Field field(String key) =>
-          (fieldName: key, typeDisplayString: 'String', isNullable: false);
+          Field(fieldName: key, typeDisplayString: 'String', isNullable: false);
       expect(generateDto('Dto', [field('bad-key')]), isNull);
       expect(generateDto('Dto', [field('length')]), isNull);
       expect(generateDto('Dto', [field('class')]), isNull);
@@ -283,7 +307,9 @@ final result = object({'x': string()}).refineAsync(CallbackAsyncCheck((_, _) asy
         source,
         builder.sourceChange.edits.single.edits,
       );
-      expect(changed, contains('extension type const UserDto'));
+      expect(changed, contains('extension type UserDto._'));
+      expect(changed, contains('Map.unmodifiable(data)'));
+      expect(changed, isNot(contains('implements Map')));
       expect(changed, contains('String get name'));
       final updated = changed
           .replaceAll('\n', '\r\n')

@@ -1,0 +1,6 @@
+import 'package:acanthis/acanthis.dart';
+
+void main() {
+  const key = SchemaKey<int, AcanthisString>('badOutput');
+  print(key);
+}

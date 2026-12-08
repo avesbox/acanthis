@@ -129,7 +129,7 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString withDefault(String value) =>
       copySchemaMetadata(this, AcanthisString._(_tail, coercionEnabled, value));
 
-  AcanthisString email() => withCheck(EmailStringCheck());
+  AcanthisString email({RegExp? pattern}) => withCheck(EmailStringCheck(pattern: pattern));
   AcanthisString min(int length) => withCheck(MinStringLengthCheck(length));
   AcanthisString max(int length) => withCheck(MaxStringLengthCheck(length));
   AcanthisString length(int length) =>
@@ -167,6 +167,7 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString endsWith(String value) =>
       withCheck(EndsWithStringCheck(value));
   AcanthisString card() => withCheck(CardStringCheck());
+  AcanthisString iban() => withCheck(IbanStringCheck());
   AcanthisString enumerated<T extends Enum>(
     List<T> values, {
     String Function(String)? nameTransformer,
@@ -178,7 +179,9 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString cuid() => withCheck(PatternCuidStringChecks());
   AcanthisString cuid2() => withCheck(PatternCuid2StringChecks());
   AcanthisString ulid() => withCheck(PatternUlidStringChecks());
-  AcanthisString uuid() => withCheck(PatternUuidStringChecks());
+  AcanthisString uuid({UuidVersion? version}) =>
+      withCheck(PatternUuidStringChecks(version: version));
+  AcanthisString guid() => withCheck(PatternGuidStringChecks());
   AcanthisString nanoid() => withCheck(PatternNanoidStringChecks());
   AcanthisString jwt() => withCheck(PatternJwtStringChecks());
   AcanthisString base64() => withCheck(PatternBase64StringChecks());
@@ -214,18 +217,6 @@ final class AcanthisString extends Schema<String, String>
   @override
   Future<AcanthisOutcome<String>> tryParseAsync(Object? input) =>
       _runAsync(input, collect: true);
-
-  @override
-  bool validate(Object? input) => parseOutcome(input).isValid;
-
-  @override
-  bool tryValidate(Object? input) => tryParse(input).isValid;
-
-  Future<bool> validateAsync(Object? input) async =>
-      (await parseOutcomeAsync(input)).isValid;
-
-  Future<bool> tryValidateAsync(Object? input) async =>
-      (await tryParseAsync(input)).isValid;
 
   String? _decodeInput(Object? input) {
     input ??= defaultValue;
@@ -310,6 +301,20 @@ final class AcanthisString extends Schema<String, String>
 
 /// Construct a strict string schema; opt into scalar/date coercion with coerce().
 AcanthisString string() => AcanthisString();
+
+AcanthisString email({RegExp? pattern}) => string().email(pattern: pattern);
+
+AcanthisString iban() => string().iban();
+
+AcanthisString card() => string().card();
+
+AcanthisString uuid({UuidVersion? version}) => string().uuid(version: version);
+
+AcanthisString uuidv4() => string().uuid(version: UuidVersion.v4);
+
+AcanthisString uuidv7() => string().uuid(version: UuidVersion.v7);
+
+AcanthisString guid() => string().guid();
 
 final class _StringRun {
   final IssueSink sink = IssueSink();

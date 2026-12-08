@@ -2,30 +2,57 @@
 
 ## 2.1.0
 
+- breaking!: rewrite core schema hierarchy around `Schema<Input, Output>` with
+  direct execution methods (`parse`, `tryParse`, `parseAsync`, `tryParseAsync`,
+  `validate`, `tryValidate`, `validateAsync`, `tryValidateAsync`, `isAsync`).
+  `validate`/`validateAsync` return `bool`/`Future<bool>` (use `tryParse` or
+  `tryParseAsync` for structured issues and messages).
+- breaking!: remove legacy `AcanthisOutcome.errors` map projection and
+  `AcanthisMessageResolver`; presentation formatting uses `AcanthisMessageCatalog`.
 - breaking!: normalize invalid input conversion to structured `ValidationError`
-  in throwing parsers; `validate` now returns these type-failure messages.
-  Exceptions from throwing-parser transformation callbacks still propagate.
+  in throwing parsers; exceptions from transformation callbacks still propagate.
 - breaking!: instance fields validate their complete child schema once, retaining
   field/index paths, original codes, parameters, and union branches. Nested
   checks and transformations now run; the original instance is returned unchanged.
-- breaking!: collecting typed-passthrough assignment failures now use `passthrough`,
-  matching throwing validation. Bounded custom metadata uses explicit cycle,
-  depth, size, and traversal-budget markers.
-- feat: publish `AcanthisIssueCodes` string constants and a versioned,
-  locale-independent `issues.toTransport()` protocol without messages.
-- fix: preserve structured `ValidationError` metadata through base catches;
-  localize enum constraints (including transformed names) and hex colors;
-  correct `everyOf` fallback wording.
-- test: cover built-in producers, scoped localization, transport, instance
-  diagnostics, Flutter fields, and a Serinus/JavaScript integration. The Serinus
-  fixture documents its local Dart 3.13 compatibility workaround.
-- docs: publish the error contract, migration notes, JIT/AOT measurements, and
-  a comparison of both Dart Standard Schema packages with executable probes.
+- breaking!: make built-in date validator checks `final class` (closing subclass
+  bypass in seeded mocking) and hide internal `CheckContext.createContext`.
+- feat: add `SchemaRegistry`, `SchemaRegistryBuilder`, and `SchemaKey` for
+  typed cross-module schema lookup, plus named JSON Schema 2020-12 (`$defs`)
+  and OpenAPI 3.1 (`components.schemas`) bundle exporters (`exportJsonSchema`,
+  `exportJsonSchemaBundle`, `exportJsonSchemaModesBundle`,
+  `exportOpenApiComponents`, `exportOpenApiComponentsBundle`).
+- feat: add representation-preserving nominal branding via `AcanthisBrand` /
+  `brand()` / `schema.brand(...)` with explicit identity metadata, opt-in
+  `x-acanthis-brand` export, seeded mocking, and compile-time/AOT verification.
+- feat: add `Schema.mapOutput<T>` for ergonomic non-nullable output mapping.
+- feat: publish `AcanthisIssueCodes` string constants (including `containsItem`,
+  `duplicateKey`, `jsonSchema.false`, `jsonSchema.not`, `refineWithRefs`,
+  `refineWithCause`) and a versioned, locale-independent `issues.toTransport()`
+  protocol without messages.
+- feat: export `src/validators/date.dart` from `package:acanthis/acanthis.dart`.
+- feat: support `string().enumerated(...)` (`EnumeratedStringCheck`) in strict
+  JSON Schema 2020-12 and OpenAPI 3.1 exports.
+- fix: use conditional `dart:io` import for `UncompromisedStringCheck` default
+  HIBP lookup so `acanthis` compiles cleanly on Dart Web, Flutter Web, and Wasm.
+- fix: rebase `$ref` entries inside `prefixItems` when exporting nested imported
+  JSON contracts.
+- fix: guard all parameterized English and Italian i18n catalog builders against
+  missing or malformed parameters, fix Italian catalog entries returning English
+  phrases, support `enumValues` fallback in `enumerated`, and align imported
+  `pattern` issue parameters (`regExp`) with native `PatternStringCheck`.
+- fix: preserve structured `ValidationError` metadata through base catches,
+  fix `_JsonKey` numeric hashing for `int`/`double` equality in imported schemas,
+  and fix seeded mock tuple length bounds and combined `multipleOf` LCM sampling.
+- fix: remove unused `nanoid2` runtime dependency, widen `meta` constraint to
+  `^1.15.0`, and exclude `docs/`, `packages/`, and `assets/` from published archives.
+- fix: break `schema.dart`/`schema_graph.dart` and `template.dart`/`schema_export.dart`
+  import cycles, and add `ValidationSchema` support to bound lazy schemas and
+  `MetadataSchemaView`.
 
 ## 2.0.0
 
 - breaking: remove `AcanthisParseResult` and `toOutcome()`. `parse`/`parseAsync` return raw values; `tryParse`/`tryParseAsync` return sealed `AcanthisValid`/`AcanthisInvalid` outcomes. Both outcome branches expose `value`; invalid values are best-effort output, not validated data.
-- feat: `validate`/`validateAsync` return the first validation message or null, for field validation. Async checks require the asynchronous entry points.
+- feat: `validate`/`validateAsync` return boolean validity, stopping at the first failure; `tryValidate`/`tryValidateAsync` run collecting validation. Async checks require the asynchronous entry points.
 - feat: Add typed per-call context, selected-field rules with declared paths and
   conditional presence, and independent field/object collection policies.
 - feat: Add atomic batches, nested edits, removal, revision snapshots, issue additions
@@ -48,7 +75,7 @@
 - feat: add `mockSeeded` with a documented supported subset, validation guarantees, resource limits and explained failures; bound the legacy list mock loop.
 - fix: align sync/async recovery output, nested stripping, absent optional fields, and container sharing. Type-failure fallback mocking now uses a fixed seed for reproducible recovery.
 
-- feat: emit ordered structured issues directly, retaining duplicate failures, typed data paths, constraint parameters, and nested union branch diagnostics. Add field/tree/JSON formatters and presentation-time message resolvers; keep `errors` as a lossy compatibility projection.
+- feat: emit ordered structured issues directly, retaining duplicate failures, typed data paths, constraint parameters, and nested union branch diagnostics. Add field/tree/JSON formatters and presentation-time message catalogs.
 - fix: finalize the unreleased 2.0 path contract (`/account/email`, without a trailing check name), preserve diagnostics across async composition and live updates, and omit input values from built-in coercion messages. Missing dependencies use a stable `dependency` code.
 
 - perf: reuse input maps and typed lists when validation leaves them unchanged. Parsed values can now share identity with their input; transformations, coercion, defaults, and unknown-key stripping retain their output handling.

@@ -55,6 +55,28 @@ void main() {
   );
 
   test(
+    'date validator checks are publicly exported with frozen parameters',
+    () {
+      final bound = DateTime.utc(2025);
+      final fromNow = DiffersFromNowCheck(const Duration(seconds: 5));
+      final fromDate = DiffersFromCheck(bound, const Duration(milliseconds: 2));
+      expect(fromNow.parameters, {'difference': 5000000});
+      expect(fromDate.parameters, {
+        'fromDate': bound.toIso8601String(),
+        'difference': 2000,
+      });
+      expect(
+        () => fromNow.parameters['difference'] = 0,
+        throwsUnsupportedError,
+      );
+      expect(
+        () => fromDate.parameters['difference'] = 0,
+        throwsUnsupportedError,
+      );
+    },
+  );
+
+  test(
     'genuinely async date schemas reject invalid numbers before callbacks',
     () async {
       var calls = 0;

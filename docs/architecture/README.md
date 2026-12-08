@@ -1,5 +1,7 @@
 # Architecture review and refactoring proposal
 
+> **Historical archive**: These architecture notes and ADRs were written in October 2026 against the pre-rewrite V1 codebase (the archived `v1/` directory has since been removed). For current V2 contracts and APIs, see [docs/v2/README.md](../v2/README.md) and [.website/](../../.website/introduction.md).
+
 Reviewed on **2026-10-13**, against the actual working tree based on commit `517d2a6eb8ff66fcfc6d7932dea0cf7e6b332276` (package version 2.1.0, Dart 3.13.3). This checkout already contained substantial tracked and untracked changes. Those files, rather than the commit alone or older design documents, are the source of truth. No library, existing test, dependency, or benchmark implementation was changed for this review.
 
 **Recommendation:** repair execution and composition contracts incrementally. Preserve the output-generic fluent API, native issues, compiled synchronous operations, object specialization, and live revision machinery. A replacement engine, universal schema AST, and package-wide input/output generic migration are not justified by this assessment.

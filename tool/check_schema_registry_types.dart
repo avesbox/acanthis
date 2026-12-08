@@ -33,7 +33,7 @@ Future<void> main() async {
       'compile',
       'exe',
       '--packages=$packages',
-      'example/schema_registry/main.dart',
+      'example/06-schema-registry/main.dart',
       '-o',
       executable,
     ]);

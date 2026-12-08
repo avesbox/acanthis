@@ -31,8 +31,9 @@ final account = object({'email': email, 'tags': string().list()});
 | <span id="recursive-objects"></span>`lazy((parent) => ...)` | The bound child output | [Recursive objects](/schemas/objects#recursive-objects) |
 | <span id="instances"></span><span id="differences-to-object"></span><span id="cross-field-validation-with-refs"></span>`instance<T>()` | Existing `T` | [Instances](/schemas/instances) |
 | <span id="class-schemas"></span>`classSchema<I, T>()...build()` | Constructed `T` | [Classes](/schemas/instances#class-schemas) |
+| <span id="branding"></span>`schema.brand<B>(wrap, name: ...)` | Nominal branded `B` | [Branding](/branding) |
 
-Objects do not infer Dart classes from field names. The child schemas define parsed values; class schemas provide explicit mapping into domain types.
+Objects do not infer Dart classes from field names. The child schemas define parsed values; `.brand()`, `.mapOutput()`, class schemas, and the optional [analyzer plugin](/analyzer-plugin) provide explicit mapping into domain types.
 
 ## Composition
 
@@ -64,6 +65,6 @@ Native fluent methods return new schemas. A check or transform added to `shortNa
 
 ## Custom schemas
 
-Extend `Schema<Input, Output>` when defining a new schema implementation. Implement raw-value `parse(Object?)` and outcome-returning `tryParse(Object?)`. Capabilities such as checks, defaults, lists, and nullability are opt-in mixins. The factory alias `AcanthisType` is not a generic schema base.
+Extend `Schema<Input, Output>` when defining a new schema implementation. Implement raw-value `parse(Object?)` and outcome-returning `tryParse(Object?)`; `Schema` provides default `isAsync`, `parseAsync`, `tryParseAsync`, `validate`, `tryValidate`, `validateAsync`, and `tryValidateAsync` implementations. Capabilities such as checks, defaults, lists, and nullability are opt-in mixins. The factory alias `AcanthisType` is not a generic schema base.
 
-See the repository's `docs/v2/` reference notes for implementation contracts. Most application schemas can be built from native types and pipes.
+Most application schemas can be built from native types, `.brand()`, `.mapOutput()`, and `.pipe()`.

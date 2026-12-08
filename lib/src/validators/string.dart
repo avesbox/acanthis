@@ -1,17 +1,22 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:email_validator/email_validator.dart';
 
 import '../common/issue.dart' show freezeIssueParameters;
 import '../common/operations.dart';
+import 'password_range_lookup_stub.dart'
+    if (dart.library.io) 'password_range_lookup_io.dart';
 
 /// Built-in predicates have a direct execution path without a context on success.
 /// Custom checks implement [Check] and receive the normal diagnostic context.
 sealed class StringCheck implements Check<String> {
   StringCheck(this.code, {Map<String, Object?> parameters = const {}})
-    : parameters = freezeIssueParameters(parameters);
+    : parameters = parameters.isEmpty
+          ? const {}
+          : freezeIssueParameters(parameters);
+
+  const StringCheck._frozen(this.code, this.parameters);
 
   final String code;
   final Map<String, Object?> parameters;
@@ -25,9 +30,17 @@ sealed class StringCheck implements Check<String> {
 }
 
 final class EmailStringCheck extends StringCheck {
-  EmailStringCheck() : super('email');
+
+  final RegExp? pattern;
+
+  EmailStringCheck({this.pattern}) : super('email');
   @override
-  bool test(String value) => EmailValidator.validate(value);
+  bool test(String value) {
+    if (pattern != null) {
+      return pattern!.hasMatch(value);
+    }
+    return EmailValidator.validate(value);
+  }
 }
 
 final class MinStringLengthCheck extends StringCheck {
@@ -70,8 +83,13 @@ final class UrlStringCheck extends StringCheck {
   }
 }
 
+const _strictTrueParameters = <String, Object?>{'strict': true};
+const _strictFalseParameters = <String, Object?>{'strict': false};
+
 class _RegexStringCheck extends StringCheck {
   _RegexStringCheck(super.code, this.regExp, {super.parameters});
+  const _RegexStringCheck._frozen(super.code, this.regExp, super.parameters)
+    : super._frozen();
   final RegExp regExp;
   @override
   bool test(String value) => regExp.hasMatch(value);
@@ -79,133 +97,173 @@ class _RegexStringCheck extends StringCheck {
 
 final class PatternLettersStringChecks extends _RegexStringCheck {
   PatternLettersStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'letters',
-        RegExp(strict ? r'^[a-zA-Z]+$' : r'[a-zA-Z]+'),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(r'^[a-zA-Z]+$');
+  static final _loosePattern = RegExp(r'[a-zA-Z]+');
   final bool strict;
 }
 
 final class PatternDigitsStringChecks extends _RegexStringCheck {
   PatternDigitsStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'digits',
-        RegExp(strict ? r'^[0-9]+$' : r'[0-9]+'),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(r'^[0-9]+$');
+  static final _loosePattern = RegExp(r'[0-9]+');
   final bool strict;
 }
 
 final class PatternAlphanumericStringChecks extends _RegexStringCheck {
   PatternAlphanumericStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'alphanumeric',
-        RegExp(strict ? r'^[a-zA-Z0-9]+$' : r'[a-zA-Z0-9]+'),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(r'^[a-zA-Z0-9]+$');
+  static final _loosePattern = RegExp(r'[a-zA-Z0-9]+');
   final bool strict;
 }
 
 final class PatternAlphanumericWithSpacesStringChecks
     extends _RegexStringCheck {
   PatternAlphanumericWithSpacesStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'alphanumericWithSpaces',
-        RegExp(strict ? r'^[a-zA-Z0-9 ]+$' : r'[a-zA-Z0-9 ]+'),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(r'^[a-zA-Z0-9 ]+$');
+  static final _loosePattern = RegExp(r'[a-zA-Z0-9 ]+');
   final bool strict;
 }
 
 final class PatternSpecialCharactersStringChecks extends _RegexStringCheck {
   PatternSpecialCharactersStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'specialCharacters',
-        RegExp(
-          strict ? r'^[!@#\$%^&*(),.?":{}|<>]+$' : r'[!@#\$%^&*(),.?":{}|<>]+',
-        ),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(r'^[!@#\$%^&*(),.?":{}|<>]+$');
+  static final _loosePattern = RegExp(r'[!@#\$%^&*(),.?":{}|<>]+');
   final bool strict;
 }
 
 final class PatternAllCharactersStringChecks extends _RegexStringCheck {
   PatternAllCharactersStringChecks({this.strict = true})
-    : super(
+    : super._frozen(
         'allCharacters',
-        RegExp(
-          strict
-              ? r'^[a-zA-Z0-9!@#\$%^&*(),.?":{}\(\)\[\];_\-\?\!\£\|<> ]+$'
-              : r'[a-zA-Z0-9!@#\$%^&*(),.?":{}\(\)\[\];_\-\?\!\£\|<> ]+',
-        ),
-        parameters: {'strict': strict},
+        strict ? _strictPattern : _loosePattern,
+        strict ? _strictTrueParameters : _strictFalseParameters,
       );
+  static final _strictPattern = RegExp(
+    r'^[a-zA-Z0-9!@#\$%^&*(),.?":{}\(\)\[\];_\-\?\!\£\|<> ]+$',
+  );
+  static final _loosePattern = RegExp(
+    r'[a-zA-Z0-9!@#\$%^&*(),.?":{}\(\)\[\];_\-\?\!\£\|<> ]+',
+  );
   final bool strict;
 }
 
 final class PatternCuidStringChecks extends _RegexStringCheck {
-  PatternCuidStringChecks()
-    : super('cuid', RegExp(r'^c[^\s-]{8,}$', caseSensitive: false));
+  PatternCuidStringChecks() : super._frozen('cuid', _pattern, const {});
+  static final _pattern = RegExp(r'^c[^\s-]{8,}$', caseSensitive: false);
 }
 
 final class PatternCuid2StringChecks extends _RegexStringCheck {
-  PatternCuid2StringChecks()
-    : super('cuid2', RegExp(r'^[0-9a-z]+$', caseSensitive: false));
+  PatternCuid2StringChecks() : super._frozen('cuid2', _pattern, const {});
+  static final _pattern = RegExp(r'^[0-9a-z]+$', caseSensitive: false);
 }
 
 final class PatternUlidStringChecks extends _RegexStringCheck {
-  PatternUlidStringChecks()
-    : super('ulid', RegExp(r'^[0-9A-HJKMNP-TV-Z]{26}$', caseSensitive: false));
+  PatternUlidStringChecks() : super._frozen('ulid', _pattern, const {});
+  static final _pattern = RegExp(
+    r'^[0-9A-HJKMNP-TV-Z]{26}$',
+    caseSensitive: false,
+  );
 }
 
+enum UuidVersion { v1, v2, v3, v4, v5, v6, v7, v8 }
+
 final class PatternUuidStringChecks extends _RegexStringCheck {
-  PatternUuidStringChecks()
-    : super(
-        'uuid',
-        RegExp(
-          r'^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$',
-          caseSensitive: false,
-        ),
-      );
+  /// The version of the UUID to validate against. If null, any version is accepted.
+  final UuidVersion? version;
+
+  PatternUuidStringChecks({this.version})
+    : super._frozen('uuid', uuidPattern(version), _parametersFor(version));
+
+  static final _anyVersionPattern = RegExp(
+    r'^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    caseSensitive: false,
+  );
+
+  static final Map<UuidVersion, RegExp> _versionPatterns = {
+    for (final version in UuidVersion.values)
+      version: RegExp(
+        '^[0-9a-f]{8}-[0-9a-f]{4}-${version.name.substring(1)}[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\$',
+        caseSensitive: false,
+      ),
+  };
+
+  static Map<String, Object?> _parametersFor(UuidVersion? version) =>
+      switch (version) {
+        null => const {},
+        UuidVersion.v1 => const {'version': 'v1'},
+        UuidVersion.v2 => const {'version': 'v2'},
+        UuidVersion.v3 => const {'version': 'v3'},
+        UuidVersion.v4 => const {'version': 'v4'},
+        UuidVersion.v5 => const {'version': 'v5'},
+        UuidVersion.v6 => const {'version': 'v6'},
+        UuidVersion.v7 => const {'version': 'v7'},
+        UuidVersion.v8 => const {'version': 'v8'},
+      };
+
+  static RegExp uuidPattern(UuidVersion? version) =>
+      version == null ? _anyVersionPattern : _versionPatterns[version]!;
+}
+
+final class PatternGuidStringChecks extends _RegexStringCheck {
+  PatternGuidStringChecks() : super._frozen('guid', _pattern, const {});
+  static final _pattern = RegExp(
+    r'^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$',
+    caseSensitive: false,
+  );
 }
 
 final class PatternNanoidStringChecks extends _RegexStringCheck {
-  PatternNanoidStringChecks()
-    : super('nanoid', RegExp(r'^[a-z0-9_-]{21}$', caseSensitive: false));
+  PatternNanoidStringChecks() : super._frozen('nanoid', _pattern, const {});
+  static final _pattern = RegExp(r'^[a-z0-9_-]{21}$', caseSensitive: false);
 }
 
 final class PatternJwtStringChecks extends _RegexStringCheck {
-  PatternJwtStringChecks()
-    : super(
-        'jwt',
-        RegExp(
-          r'^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$',
-          caseSensitive: false,
-        ),
-      );
+  PatternJwtStringChecks() : super._frozen('jwt', _pattern, const {});
+  static final _pattern = RegExp(
+    r'^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$',
+    caseSensitive: false,
+  );
 }
 
 final class PatternBase64StringChecks extends _RegexStringCheck {
-  PatternBase64StringChecks()
-    : super(
-        'base64',
-        RegExp(
-          r'^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$',
-          caseSensitive: false,
-        ),
-      );
+  PatternBase64StringChecks() : super._frozen('base64', _pattern, const {});
+  static final _pattern = RegExp(
+    r'^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$',
+    caseSensitive: false,
+  );
 }
 
 final class PatternTimeStringChecks extends _RegexStringCheck {
-  PatternTimeStringChecks()
-    : super(
-        'time',
-        RegExp(
-          r'^([0-1]?[0-9]|2[0-3]):[0-5][0-9](?::([0-5]\d))?$',
-          caseSensitive: false,
-        ),
-      );
+  PatternTimeStringChecks() : super._frozen('time', _pattern, const {});
+  static final _pattern = RegExp(
+    r'^([0-1]?[0-9]|2[0-3]):[0-5][0-9](?::([0-5]\d))?$',
+    caseSensitive: false,
+  );
 }
 
 final class PatternHexColorStringChecks extends StringCheck {
@@ -360,7 +418,7 @@ typedef PasswordRangeLookup = Future<String> Function(String prefix);
 
 final class UncompromisedStringCheck implements AsyncCheck<String> {
   UncompromisedStringCheck({PasswordRangeLookup? lookup})
-    : _lookup = lookup ?? _lookupRange;
+    : _lookup = lookup ?? defaultPasswordRangeLookup;
   final PasswordRangeLookup _lookup;
   static final _row = RegExp(r'^([0-9A-Fa-f]{35}):([0-9]+)$');
 
@@ -384,24 +442,38 @@ final class UncompromisedStringCheck implements AsyncCheck<String> {
     if (!hasRow) throw const FormatException('Empty password range response');
     if (compromised) context.addIssue('uncompromised');
   }
+}
 
-  static Future<String> _lookupRange(String prefix) async {
-    const timeout = Duration(seconds: 10);
-    final client = HttpClient()..connectionTimeout = timeout;
-    try {
-      final request = await client
-          .getUrl(Uri.https('api.pwnedpasswords.com', '/range/$prefix'))
-          .timeout(timeout);
-      request.headers.set('Add-Padding', 'true');
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException(
-          'Password range service returned ${response.statusCode}',
-        );
-      }
-      return await response.transform(utf8.decoder).join().timeout(timeout);
-    } finally {
-      client.close(force: true);
+final class IbanStringCheck extends StringCheck {
+  IbanStringCheck() : super._frozen('iban', const {});
+  static final _ibanPattern = RegExp(
+    r'^[A-Z]{2}(?!00|01|99)[0-9]{2}[A-Z0-9]{11,30}$',
+    caseSensitive: false,
+  );
+
+  @override
+  bool test(String value) {
+    if (!_ibanPattern.hasMatch(value)) return false;
+    return isIso7064Mod97(value);
+  }
+
+  /// Validates ISO 13616 / ISO 7064 Mod 97-10 checksum
+  bool isIso7064Mod97(String iban) {
+    var remainder = 0;
+    for (var i = 4; i < iban.length; i++) {
+      remainder = _stepMod97(remainder, iban.codeUnitAt(i));
     }
+    for (var i = 0; i < 4; i++) {
+      remainder = _stepMod97(remainder, iban.codeUnitAt(i));
+    }
+    return remainder == 1;
+  }
+
+  static int _stepMod97(int remainder, int codeUnit) {
+    if (codeUnit >= 97) return (remainder * 100 + (codeUnit - 87)) % 97;
+    if (codeUnit >= 65) return (remainder * 100 + (codeUnit - 55)) % 97;
+    return (remainder * 10 + (codeUnit - 48)) % 97;
   }
 }
+
+

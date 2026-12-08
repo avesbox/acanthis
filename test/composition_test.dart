@@ -216,4 +216,22 @@ void main() {
       );
     },
   );
+  test(
+    'template supports imported scalar contracts without export coupling',
+    () {
+      final imported = Acanthis.fromJsonSchema({
+        'type': 'string',
+        'pattern': r'^[a-z]{2}$',
+      });
+      final schema = Acanthis.template(['code:', imported]);
+      expect(schema.parse('code:ab'), 'code:ab');
+      expect(schema.tryParse('code:12').isValid, isFalse);
+      expect(
+        () => Acanthis.template([
+          Acanthis.object({'a': Acanthis.string()}),
+        ]),
+        throwsArgumentError,
+      );
+    },
+  );
 }

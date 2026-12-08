@@ -69,10 +69,11 @@ List<({String code, int offset, String message})> runRules(
     result.typeProvider,
     result.typeSystem,
     null,
-  )..currentUnit = unit;
+  );
   final registry = RuleVisitorRegistryImpl(enableTiming: false);
   rule.reporter = reporter;
   rule.registerNodeProcessors(registry, context);
+  context.currentUnit = unit;
   final visitor = AnalysisRuleVisitor(
     registry,
     shouldPropagateExceptions: true,

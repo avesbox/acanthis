@@ -100,14 +100,6 @@ abstract class MapSchemaBase<K, V, Self extends Schema<Map<K, V>, Map<K, V>>>
   @override
   Future<AcanthisOutcome<Map<K, V>>> tryParseAsync(Object? input) =>
       _runAsync(input, true);
-  @override
-  bool validate(Object? input) => parseOutcome(input).isValid;
-  @override
-  bool tryValidate(Object? input) => tryParse(input).isValid;
-  Future<bool> validateAsync(Object? input) async =>
-      (await parseOutcomeAsync(input)).isValid;
-  Future<bool> tryValidateAsync(Object? input) async =>
-      (await tryParseAsync(input)).isValid;
 
   AcanthisOutcome<Map<K, V>> _run(Object? input, bool collect) {
     final scope = AcanthisValidationScope.current;

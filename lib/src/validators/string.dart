@@ -568,7 +568,7 @@ final class IsoDateTimeStringCheck extends StringCheck {
   ) {
     if (precision == null && !offset && !local) return const {};
     return Map.unmodifiable({
-      if (precision != null) 'precision': precision,
+      'precision': ?precision,
       if (offset) 'offset': true,
       if (local) 'local': true,
     });

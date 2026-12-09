@@ -152,10 +152,24 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString lowerCase() => withCheck(LowerCaseStringCheck());
   AcanthisString mixedCase() => withCheck(MixedCaseStringCheck());
   AcanthisString dateTime() => withCheck(DateTimeStringCheck());
+  AcanthisString isoDateTime({
+    int? precision,
+    bool offset = false,
+    bool local = false,
+  }) => withCheck(
+    IsoDateTimeStringCheck(
+      precision: precision,
+      offset: offset,
+      local: local,
+    ),
+  );
+  AcanthisString isoDate() => withCheck(IsoDateStringCheck());
+  AcanthisString isoTime({int? precision}) =>
+      withCheck(IsoTimeStringCheck(precision: precision));
   AcanthisString time() => withCheck(PatternTimeStringChecks());
   AcanthisString hexColor() => withCheck(PatternHexColorStringChecks());
   AcanthisString uri() => withCheck(UriStringCheck());
-  AcanthisString url() => withCheck(UrlStringCheck());
+  AcanthisString url({RegExp? hostname, RegExp? protocol}) => withCheck(UrlStringCheck(hostname: hostname, protocol: protocol));
   AcanthisString uncompromised({PasswordRangeLookup? lookup}) =>
       refineAsync(UncompromisedStringCheck(lookup: lookup));
   AcanthisString required() => withCheck(RequiredStringCheck());
@@ -301,20 +315,39 @@ final class AcanthisString extends Schema<String, String>
 
 /// Construct a strict string schema; opt into scalar/date coercion with coerce().
 AcanthisString string() => AcanthisString();
-
+/// Alias for string().email()
 AcanthisString email({RegExp? pattern}) => string().email(pattern: pattern);
-
+/// Alias for string().iban()
 AcanthisString iban() => string().iban();
-
+/// Alias for string().nanoid()
+AcanthisString nanoid() => string().nanoid();
+/// Alias for string().card()
 AcanthisString card() => string().card();
-
+/// Alias for string().uuid()
 AcanthisString uuid({UuidVersion? version}) => string().uuid(version: version);
-
+/// Alias for string().uuid(version: UuidVersion.v4)
 AcanthisString uuidv4() => string().uuid(version: UuidVersion.v4);
-
+/// Alias for string().uuid(version: UuidVersion.v7)
 AcanthisString uuidv7() => string().uuid(version: UuidVersion.v7);
-
+/// Alias for string().guid()
 AcanthisString guid() => string().guid();
+/// Alias for string().url()
+AcanthisString url({RegExp? hostname, RegExp? protocol}) => string().url(hostname: hostname, protocol: protocol);
+/// Alias for string().isoDateTime()
+AcanthisString isoDateTime({
+  int? precision,
+  bool offset = false,
+  bool local = false,
+}) => string().isoDateTime(
+  precision: precision,
+  offset: offset,
+  local: local,
+);
+/// Alias for string().isoDate()
+AcanthisString isoDate() => string().isoDate();
+/// Alias for string().isoTime()
+AcanthisString isoTime({int? precision}) =>
+    string().isoTime(precision: precision);
 
 final class _StringRun {
   final IssueSink sink = IssueSink();

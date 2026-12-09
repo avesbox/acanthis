@@ -74,12 +74,28 @@ final class UriStringCheck extends StringCheck {
 }
 
 final class UrlStringCheck extends StringCheck {
-  UrlStringCheck() : super('url');
+
+  /// The hostname to validate against. If null, any hostname is accepted.
+  final RegExp? hostname;
+
+  /// The protocol to validate against. If null, any protocol is accepted.
+  final RegExp? protocol;
+
+  UrlStringCheck({this.hostname, this.protocol}) : super('url');
   @override
   bool test(String value) {
     if (value.isEmpty) return false;
     final uri = Uri.tryParse(value);
-    return uri != null && uri.hasScheme && uri.host.isNotEmpty;
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      return false;
+    }
+    if (hostname != null && !hostname!.hasMatch(uri.host)) {
+      return false;
+    }
+    if (protocol != null && !protocol!.hasMatch(uri.scheme)) {
+      return false;
+    }
+    return true;
   }
 }
 
@@ -410,6 +426,160 @@ final class DateTimeStringCheck extends StringCheck {
   DateTimeStringCheck() : super('dateTime');
   @override
   bool test(String value) => DateTime.tryParse(value) != null;
+}
+
+bool _isLeapYear(int year) =>
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+
+int _daysInMonth(int year, int month) => switch (month) {
+  1 || 3 || 5 || 7 || 8 || 10 || 12 => 31,
+  4 || 6 || 9 || 11 => 30,
+  2 => _isLeapYear(year) ? 29 : 28,
+  _ => 0,
+};
+
+bool _isValidCalendarDate(String yearText, String monthText, String dayText) {
+  final year = int.parse(yearText);
+  final month = int.parse(monthText);
+  final day = int.parse(dayText);
+  return day >= 1 && day <= _daysInMonth(year, month);
+}
+
+String _isoTimeFragment(int? precision) {
+  if (precision != null && precision < -1) {
+    throw ArgumentError.value(
+      precision,
+      'precision',
+      'Must be -1 or greater',
+    );
+  }
+  return switch (precision) {
+    null => r'(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?',
+    -1 => r'(?:[01]\d|2[0-3]):[0-5]\d',
+    0 => r'(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d',
+    _ => '(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{$precision}',
+  };
+}
+
+final class IsoDateStringCheck extends StringCheck {
+  IsoDateStringCheck() : super._frozen('isoDate', const {});
+
+  static final _pattern = RegExp(
+    r'^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$',
+  );
+
+  @override
+  bool test(String value) {
+    if (value.length != 10) return false;
+    final match = _pattern.firstMatch(value);
+    if (match == null) return false;
+    return _isValidCalendarDate(match[1]!, match[2]!, match[3]!);
+  }
+}
+
+final class IsoTimeStringCheck extends _RegexStringCheck {
+  IsoTimeStringCheck({this.precision})
+    : super._frozen(
+        'isoTime',
+        _patternFor(precision),
+        _parametersFor(precision),
+      );
+
+  /// Exact fractional second digits, `0` for whole seconds, `-1` for minutes only,
+  /// or `null` to allow `HH:MM`, `HH:MM:SS`, and arbitrary fractional digits.
+  final int? precision;
+
+  static final _defaultPattern = RegExp('^${_isoTimeFragment(null)}\$');
+  static final _minutePattern = RegExp('^${_isoTimeFragment(-1)}\$');
+  static final _secondPattern = RegExp('^${_isoTimeFragment(0)}\$');
+  static final _milliPattern = RegExp('^${_isoTimeFragment(3)}\$');
+  static final _microPattern = RegExp('^${_isoTimeFragment(6)}\$');
+
+  static RegExp _patternFor(int? precision) => switch (precision) {
+    null => _defaultPattern,
+    -1 => _minutePattern,
+    0 => _secondPattern,
+    3 => _milliPattern,
+    6 => _microPattern,
+    _ => RegExp('^${_isoTimeFragment(precision)}\$'),
+  };
+
+  static Map<String, Object?> _parametersFor(int? precision) =>
+      precision == null ? const {} : Map.unmodifiable({'precision': precision});
+}
+
+final class IsoDateTimeStringCheck extends StringCheck {
+  IsoDateTimeStringCheck({
+    this.precision,
+    this.offset = false,
+    this.local = false,
+  }) : _pattern = _patternFor(precision, offset, local),
+       super._frozen(
+         'isoDateTime',
+         _parametersFor(precision, offset, local),
+       );
+
+  /// Exact fractional second digits, `0` for whole seconds, `-1` for minutes only,
+  /// or `null` to allow `HH:MM`, `HH:MM:SS`, and arbitrary fractional digits.
+  final int? precision;
+
+  /// Whether numeric timezone offsets (`±HH:MM`, `±HHMM`, `±HH`) are accepted in addition to `Z`.
+  final bool offset;
+
+  /// Whether local datetimes without a timezone suffix are accepted.
+  final bool local;
+
+  final RegExp _pattern;
+
+  static const _datePrefix = r'^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T';
+
+  static final _defaultUtcPattern = _compile(null, false, false);
+  static final _defaultOffsetPattern = _compile(null, true, false);
+  static final _defaultLocalPattern = _compile(null, false, true);
+  static final _defaultOffsetLocalPattern = _compile(null, true, true);
+
+  static RegExp _compile(int? precision, bool offset, bool local) {
+    final time = _isoTimeFragment(precision);
+    final zone = switch ((offset, local)) {
+      (false, false) => 'Z',
+      (true, false) => r'(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)',
+      (false, true) => 'Z?',
+      (true, true) => r'(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?',
+    };
+    return RegExp('$_datePrefix$time$zone\$');
+  }
+
+  static RegExp _patternFor(int? precision, bool offset, bool local) {
+    if (precision == null) {
+      return switch ((offset, local)) {
+        (false, false) => _defaultUtcPattern,
+        (true, false) => _defaultOffsetPattern,
+        (false, true) => _defaultLocalPattern,
+        (true, true) => _defaultOffsetLocalPattern,
+      };
+    }
+    return _compile(precision, offset, local);
+  }
+
+  static Map<String, Object?> _parametersFor(
+    int? precision,
+    bool offset,
+    bool local,
+  ) {
+    if (precision == null && !offset && !local) return const {};
+    return Map.unmodifiable({
+      if (precision != null) 'precision': precision,
+      if (offset) 'offset': true,
+      if (local) 'local': true,
+    });
+  }
+
+  @override
+  bool test(String value) {
+    final match = _pattern.firstMatch(value);
+    if (match == null) return false;
+    return _isValidCalendarDate(match[1]!, match[2]!, match[3]!);
+  }
 }
 
 /// Returns HIBP range response text for a five-character SHA-1 prefix.

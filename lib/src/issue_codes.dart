@@ -36,6 +36,9 @@ abstract final class AcanthisIssueCodes {
   static const String lowerCase = 'lowerCase';
   static const String mixedCase = 'mixedCase';
   static const String dateTime = 'dateTime';
+  static const String isoDateTime = 'isoDateTime';
+  static const String isoDate = 'isoDate';
+  static const String isoTime = 'isoTime';
   static const String pattern = 'pattern';
   static const String lte = 'lte';
   static const String gte = 'gte';
@@ -125,6 +128,9 @@ abstract final class AcanthisIssueCodes {
     lowerCase,
     mixedCase,
     dateTime,
+    isoDateTime,
+    isoDate,
+    isoTime,
     pattern,
     lte,
     gte,

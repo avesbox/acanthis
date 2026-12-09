@@ -1,6 +1,7 @@
 <script setup>
 import DataInspection from './DataInspection.vue'
 import ValidationPreview from './ValidationPreview.vue'
+import FeatureShowcase from './FeatureShowcase.vue'
 </script>
 
 <template>
@@ -24,18 +25,22 @@ import ValidationPreview from './ValidationPreview.vue'
     </section>
     <DataInspection />
     <ValidationPreview />
+    <FeatureShowcase />
     <section class="home-paths" aria-labelledby="paths-title">
       <div class="paths-heading"><p class="eyebrow">THE DOCUMENTATION</p><h2 id="paths-title">A clear path from input to output.</h2></div>
       <div class="path-grid">
         <a href="/basic-usage.html"><span class="path-number">01 / LEARN</span><h3>Quick start <span aria-hidden="true">↗</span></h3><p>Define an object, parse input, and handle issues in a few examples.</p></a>
         <a href="/defining-schemas.html"><span class="path-number">02 / BUILD</span><h3>Find your schema <span aria-hidden="true">↗</span></h3><p>From a single email to nested objects. Find types, constraints, and examples.</p></a>
-        <a href="/validation-results.html"><span class="path-number">03 / HANDLE</span><h3>Results and issues <span aria-hidden="true">↗</span></h3><p>Read paths and codes, localize messages, or send issues to a client.</p></a>
+        <a href="/validation-results.html"><span class="path-number">03 / HANDLE</span><h3>Results and issues <span aria-hidden="true">↗</span></h3><p>Read paths and codes, localize messages with catalogs, or export wire-ready issues.</p></a>
       </div>
     </section>
     <section class="home-more" aria-label="More guides">
       <p>Already using Acanthis?</p>
-      <a href="/live-validation.html">Live validation →</a>
-      <a href="/json-schema.html">JSON Schema →</a>
+      <a href="/branding.html">Branding →</a>
+      <a href="/analyzer-plugin.html">Analyzer plugin →</a>
+      <a href="/schema-registry.html">Schema registries →</a>
+      <a href="/open-api-schema.html">OpenAPI & JSON Schema →</a>
+      <a href="/seeded-mocking.html">Seeded mocking →</a>
       <a href="/migration-2.html">Migrating to 2.0 →</a>
     </section>
   </div>

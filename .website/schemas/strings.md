@@ -76,8 +76,11 @@ string().cuid2();      // 'tz4a98xxat96iws9zmbrgj3a'
 string().nanoid();     // 'V1StGXR8_Z5jdHi6B-myT'
 
 // Dates & times (return String; use date() for DateTime)
-string().dateTime();   // '2026-01-15T10:30:00Z'
-string().time();       // '14:30' or '14:30:00'
+string().dateTime();     // '2026-01-15T10:30:00Z' (Dart DateTime.tryParse)
+string().time();         // '14:30' or '14:30:00'
+string().isoDateTime();  // '2026-01-15T10:30:00Z' (strict ISO 8601)
+string().isoDate();      // '2026-01-15' (calendar-valid ISO 8601)
+string().isoTime();      // '14:30', '14:30:00', or '14:30:00.123'
 
 // Tokens & encoding
 string().jwt();        // 3-segment Base64URL JWT structure
@@ -133,6 +136,29 @@ The RFC 9562/4122 UUID spec requires the first two bits of byte 8 to be 10. Othe
 guid() // Alias for string().guid()
 ```
 
+### URLs
+
+To validate any RFC 3986 URL with a scheme and host, use:
+
+```dart
+url() // Alias for string().url()
+```
+
+To validate a URL with a specific hostname or protocol, pass a `RegExp` to the `hostname` or `protocol` parameters:
+
+```dart
+final schema = url(hostname: RegExp(r'example\.com$')); // Only example.com and subdomains
+schema.parse('https://example.com'); // ✅
+schema.parse('https://sub.example.com'); // ✅
+schema.parse('https://example.org'); // ❌ hostname mismatch
+
+final protocolSchema = url(protocol: RegExp(r'https?')); // Only http or https
+protocolSchema.parse('https://example.com'); // ✅
+protocolSchema.parse('http://example.com'); // ✅
+protocolSchema.parse('ftp://example.com'); // ❌ protocol mismatch
+```
+
+
 ### Credit card numbers
 
 Validate a card number with 13–19 digits and a Luhn checksum:
@@ -156,6 +182,63 @@ final iban = iban(); // alias for string().iban()
 iban.parse('DE44500000000000000000'); // ✅
 iban.parse('DE44 5000 0000 0000 0000 00'); // ❌ spaces not allowed
 iban.parse('DE44500000000000000001'); // ❌ invalid checksum
+```
+
+### ISO datetimes
+
+Validate strict ISO 8601 datetime strings (calendar-valid dates, uppercase `T` separator, and `Z` UTC suffix by default). Unlike `string().dateTime()` (which delegates to Dart's `DateTime.tryParse`), invalid calendar dates such as `2024-02-30` are rejected instead of overflowing.
+
+```dart
+final timestamp = isoDateTime(); // alias for string().isoDateTime()
+timestamp.parse('2026-01-15T10:30:00Z'); // ✅
+timestamp.parse('2026-01-15T10:30:00.123Z'); // ✅
+timestamp.parse('2026-01-15T10:30:00+02:00'); // ❌ offset not enabled
+timestamp.parse('2024-02-30T10:30:00Z'); // ❌ invalid calendar date
+```
+
+Use `offset`, `local`, and `precision` to customize accepted timestamps:
+
+```dart
+// Allow numeric timezone offsets (±HH:MM, ±HHMM, ±HH) in addition to Z
+isoDateTime(offset: true).parse('2026-01-15T10:30:00+02:00'); // ✅
+
+// Allow local datetimes without a timezone suffix
+isoDateTime(local: true).parse('2026-01-15T10:30:00'); // ✅
+
+// Enforce fractional second precision (-1 = minutes only, 0 = whole seconds, n = exact digits)
+isoDateTime(precision: 3).parse('2026-01-15T10:30:00.123Z'); // ✅
+isoDateTime(precision: 0).parse('2026-01-15T10:30:00Z'); // ✅
+isoDateTime(precision: -1).parse('2026-01-15T10:30Z'); // ✅
+```
+
+### ISO dates
+
+Validate strict calendar-accurate ISO 8601 date strings (`YYYY-MM-DD`), including leap-year rules:
+
+```dart
+final day = isoDate(); // alias for string().isoDate()
+day.parse('2026-01-15'); // ✅
+day.parse('2024-02-29'); // ✅ leap year
+day.parse('2023-02-29'); // ❌ not a leap year
+day.parse('2026-04-31'); // ❌ invalid day
+```
+
+### ISO times
+
+Validate strict 24-hour ISO 8601 time strings (`HH:MM`, `HH:MM:SS`, or `HH:MM:SS.fff...`):
+
+```dart
+final clock = isoTime(); // alias for string().isoTime()
+clock.parse('09:30'); // ✅
+clock.parse('09:30:45'); // ✅
+clock.parse('09:30:45.123'); // ✅
+clock.parse('9:30'); // ❌ two-digit hour required
+clock.parse('09:30:45Z'); // ❌ timezone not allowed
+
+// Enforce precision (-1 = HH:MM, 0 = HH:MM:SS, n = exact fractional digits)
+isoTime(precision: -1).parse('09:30'); // ✅
+isoTime(precision: 0).parse('09:30:45'); // ✅
+isoTime(precision: 3).parse('09:30:45.123'); // ✅
 ```
 
 ### Compromised passwords (async)

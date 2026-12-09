@@ -884,4 +884,349 @@ void main() {
       );
     }
   });
+
+  test('url supports hostname and protocol RegExp parameters on string().url() and url()', () async {
+    final defaultUrl = url();
+    final defaultCheck = defaultUrl.checks.single as UrlStringCheck;
+    expect(defaultCheck.hostname, isNull);
+    expect(defaultCheck.protocol, isNull);
+    expect(defaultUrl.validate('https://example.com/path?a=1#top'), isTrue);
+    expect(defaultUrl.validate('ftp://files.example.com'), isTrue);
+    expect(defaultUrl.tryParse(123).issues.single.code, AcanthisIssueCodes.type);
+
+    final acmeHost = RegExp(r'^(?:[a-z0-9-]+\.)?acme\.com$');
+    for (final schema in [
+      string().url(hostname: acmeHost),
+      url(hostname: acmeHost),
+    ]) {
+      final check = schema.checks.single as UrlStringCheck;
+      expect(check.hostname, same(acmeHost));
+      expect(check.protocol, isNull);
+
+      for (final valid in [
+        'https://acme.com',
+        'http://api.acme.com:8443/v1?ok=true#section',
+        'wss://SUB.ACME.COM/socket',
+      ]) {
+        expect(schema.validate(valid), isTrue, reason: valid);
+        expect((await schema.tryParseAsync(valid)).isValid, isTrue, reason: valid);
+      }
+
+      for (final rejected in [
+        'https://example.com',
+        'https://notacme.com',
+        'https://acme.com.evil.org',
+        'mailto:user@acme.com', // no host
+        'not-a-url',
+        '',
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.url);
+        expect(outcome.issues.single.parameters, isEmpty);
+        expect(outcome.issues.single.message, 'Value must be a valid URL');
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere un URL valido',
+        );
+      }
+    }
+
+    final httpsOnly = RegExp(r'^https$');
+    final webProtocols = RegExp(r'^https?$');
+    for (final schema in [
+      string().url(protocol: httpsOnly),
+      url(protocol: httpsOnly),
+    ]) {
+      final check = schema.checks.single as UrlStringCheck;
+      expect(check.hostname, isNull);
+      expect(check.protocol, same(httpsOnly));
+
+      expect(schema.validate('https://example.com'), isTrue);
+      expect(schema.validate('HTTPS://EXAMPLE.COM/docs'), isTrue);
+      expect((await schema.tryParseAsync('https://example.com')).isValid, isTrue);
+
+      for (final rejected in [
+        'http://example.com',
+        'ftp://example.com',
+        'ws://example.com',
+        'https://', // missing host
+        '',
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.url);
+        expect(outcome.issues.single.parameters, isEmpty);
+      }
+    }
+
+    expect(url(protocol: webProtocols).validate('http://example.com'), isTrue);
+    expect(url(protocol: webProtocols).validate('https://example.com'), isTrue);
+    expect(url(protocol: webProtocols).validate('ftp://example.com'), isFalse);
+    // Dart's Uri.scheme does not include the trailing ':' from WHATWG URL.protocol.
+    expect(
+      url(protocol: RegExp(r'^https:$')).validate('https://example.com'),
+      isFalse,
+    );
+
+    final apiHost = RegExp(r'^api\.acme\.com$');
+    for (final schema in [
+      string().url(hostname: apiHost, protocol: httpsOnly),
+      url(hostname: apiHost, protocol: httpsOnly),
+    ]) {
+      final check = schema.checks.single as UrlStringCheck;
+      expect(check.hostname, same(apiHost));
+      expect(check.protocol, same(httpsOnly));
+
+      expect(schema.validate('https://api.acme.com/v1/users'), isTrue);
+      expect(
+        (await schema.tryParseAsync('https://api.acme.com/v1/users')).isValid,
+        isTrue,
+      );
+      expect(schema.validate('http://api.acme.com/v1/users'), isFalse);
+      expect(schema.validate('https://web.acme.com/v1/users'), isFalse);
+      expect(schema.validate('ftp://other.example.com'), isFalse);
+      expect(
+        schema.tryParse('http://api.acme.com').issues.single.code,
+        AcanthisIssueCodes.url,
+      );
+    }
+
+    final chained = url(hostname: apiHost, protocol: httpsOnly).endsWith('/v1');
+    expect(chained.validate('https://api.acme.com/v1'), isTrue);
+    expect(chained.validate('https://api.acme.com/v2'), isFalse);
+  });
+
+  test('isoDate validates calendar-accurate ISO 8601 dates on string().isoDate() and isoDate()', () async {
+    for (final schema in [string().isoDate(), isoDate()]) {
+      final check = schema.checks.single as IsoDateStringCheck;
+      expect(check.parameters, isEmpty);
+      expect(() => check.parameters['k'] = 'v', throwsUnsupportedError);
+      expect(schema.tryParse(20260115).issues.single.code, AcanthisIssueCodes.type);
+
+      for (final valid in [
+        '2026-01-15',
+        '2024-02-29', // leap year
+        '2000-02-29', // divisible by 400
+        '0000-02-29', // ISO 8601 leap year 0000
+        '2026-04-30',
+        '2026-12-31',
+      ]) {
+        expect(schema.validate(valid), isTrue, reason: valid);
+        expect((await schema.tryParseAsync(valid)).isValid, isTrue, reason: valid);
+      }
+
+      for (final rejected in [
+        '',
+        '2024-02-30', // calendar overflow
+        '2023-02-29', // non-leap year
+        '1900-02-29', // century non-leap year
+        '2026-04-31', // April has 30 days
+        '2026-13-01', // invalid month
+        '2026-00-10', // invalid month
+        '2026-01-00', // invalid day
+        '2026-1-5', // not zero-padded
+        '20260115', // compact form
+        '2026-01-15T10:30:00Z', // datetime, not date
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.isoDate);
+        expect(outcome.issues.single.parameters, isEmpty);
+        expect(outcome.issues.single.message, 'Value must be a valid ISO 8601 date');
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere una data ISO 8601 valida',
+        );
+      }
+    }
+
+    expect(isoDate().startsWith('2026-').validate('2026-01-15'), isTrue);
+    expect(isoDate().startsWith('2026-').validate('2025-01-15'), isFalse);
+  });
+
+  test('isoTime validates ISO 8601 times and precision on string().isoTime() and isoTime()', () async {
+    expect(() => string().isoTime(precision: -2), throwsArgumentError);
+    expect(() => isoTime(precision: -2), throwsArgumentError);
+
+    for (final schema in [string().isoTime(), isoTime()]) {
+      final check = schema.checks.single as IsoTimeStringCheck;
+      expect(check.precision, isNull);
+      expect(check.parameters, isEmpty);
+      expect(() => check.parameters['k'] = 'v', throwsUnsupportedError);
+      expect(schema.tryParse(1230).issues.single.code, AcanthisIssueCodes.type);
+
+      for (final valid in [
+        '00:00',
+        '23:59',
+        '14:30:00',
+        '14:30:59.5',
+        '14:30:59.123456',
+      ]) {
+        expect(schema.validate(valid), isTrue, reason: valid);
+        expect((await schema.tryParseAsync(valid)).isValid, isTrue, reason: valid);
+      }
+
+      for (final rejected in [
+        '',
+        '0:00', // single-digit hour
+        '24:00',
+        '12:60',
+        '12:30:60',
+        '12:30:00.', // trailing dot
+        '12:30:00Z', // timezone not allowed in time-only
+        '2026-01-15T12:30:00Z',
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.isoTime);
+        expect(outcome.issues.single.parameters, isEmpty);
+        expect(outcome.issues.single.message, 'Value must be a valid ISO 8601 time');
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere un orario ISO 8601 valido',
+        );
+      }
+    }
+
+    // Minute-only precision (-1)
+    final minuteOnly = isoTime(precision: -1);
+    expect(minuteOnly.validate('09:15'), isTrue);
+    expect(minuteOnly.validate('09:15:00'), isFalse);
+    expect(minuteOnly.tryParse('09:15:00').issues.single.parameters, {'precision': -1});
+
+    // Whole-second precision (0)
+    final secondOnly = string().isoTime(precision: 0);
+    expect(secondOnly.validate('09:15:30'), isTrue);
+    expect(secondOnly.validate('09:15'), isFalse);
+    expect(secondOnly.validate('09:15:30.1'), isFalse);
+
+    // Exact fractional digit precision (3, 6, custom 2)
+    final millis = isoTime(precision: 3);
+    expect(millis.validate('09:15:30.123'), isTrue);
+    expect(millis.validate('09:15:30'), isFalse);
+    expect(millis.validate('09:15:30.12'), isFalse);
+    expect(millis.validate('09:15:30.1234'), isFalse);
+    expect(millis.tryParse('09:15:30').issues.single.parameters, {'precision': 3});
+
+    expect(isoTime(precision: 6).validate('09:15:30.123456'), isTrue);
+    expect(isoTime(precision: 2).validate('09:15:30.12'), isTrue);
+    expect(isoTime(precision: 2).validate('09:15:30.123'), isFalse);
+  });
+
+  test('isoDateTime validates ISO 8601 datetimes, offsets, local, and precision', () async {
+    expect(() => string().isoDateTime(precision: -2), throwsArgumentError);
+    expect(() => isoDateTime(precision: -2), throwsArgumentError);
+
+    for (final schema in [string().isoDateTime(), isoDateTime()]) {
+      final check = schema.checks.single as IsoDateTimeStringCheck;
+      expect(check.precision, isNull);
+      expect(check.offset, isFalse);
+      expect(check.local, isFalse);
+      expect(check.parameters, isEmpty);
+      expect(() => check.parameters['k'] = 'v', throwsUnsupportedError);
+      expect(schema.tryParse(42).issues.single.code, AcanthisIssueCodes.type);
+
+      for (final valid in [
+        '2026-01-15T10:30Z',
+        '2026-01-15T10:30:00Z',
+        '2026-01-15T10:30:00.123Z',
+        '2024-02-29T23:59:59.999999Z',
+      ]) {
+        expect(schema.validate(valid), isTrue, reason: valid);
+        expect((await schema.tryParseAsync(valid)).isValid, isTrue, reason: valid);
+      }
+
+      for (final rejected in [
+        '',
+        '2026-01-15', // date only
+        '2026-01-15 10:30:00Z', // space instead of T
+        '2026-01-15t10:30:00z', // lowercase t/z
+        '2026-01-15T10:30:00', // missing timezone
+        '2026-01-15T10:30:00+02:00', // offset disabled by default
+        '2024-02-30T10:30:00Z', // invalid calendar date
+        '2023-02-29T10:30:00Z', // non-leap year
+        '2026-01-15T24:00:00Z', // invalid hour
+        '2026-01-15T10:30:00.Z', // trailing dot
+      ]) {
+        final outcome = schema.tryParse(rejected);
+        expect(outcome.isValid, isFalse, reason: rejected);
+        expect(outcome.issues.single.code, AcanthisIssueCodes.isoDateTime);
+        expect(outcome.issues.single.parameters, isEmpty);
+        expect(
+          outcome.issues.single.message,
+          'Value must be a valid ISO 8601 datetime',
+        );
+        expect(
+          outcome.issues.single.formatMessage(
+            catalog: AcanthisMessageCatalogs.italian,
+          ),
+          'Il valore deve essere una data e ora ISO 8601 valida',
+        );
+      }
+    }
+
+    // Offset enabled
+    final withOffset = isoDateTime(offset: true);
+    for (final valid in [
+      '2026-01-15T10:30:00Z',
+      '2026-01-15T10:30:00+02:00',
+      '2026-01-15T10:30:00-05:30',
+      '2026-01-15T10:30:00+0200',
+      '2026-01-15T10:30:00+02',
+    ]) {
+      expect(withOffset.validate(valid), isTrue, reason: valid);
+    }
+    for (final rejected in [
+      '2026-01-15T10:30:00', // still requires timezone
+      '2026-01-15T10:30:00+24:00', // invalid offset hour
+      '2026-01-15T10:30:00+02:60', // invalid offset minute
+      '2026-01-15T10:30:00+2', // single-digit offset hour
+    ]) {
+      expect(withOffset.validate(rejected), isFalse, reason: rejected);
+    }
+    expect(withOffset.tryParse('2026-01-15T10:30:00').issues.single.parameters, {
+      'offset': true,
+    });
+
+    // Local enabled (no offset)
+    final withLocal = string().isoDateTime(local: true);
+    expect(withLocal.validate('2026-01-15T10:30:00'), isTrue);
+    expect(withLocal.validate('2026-01-15T10:30:00Z'), isTrue);
+    expect(withLocal.validate('2026-01-15T10:30:00+02:00'), isFalse);
+
+    // Both offset and local enabled
+    final offsetAndLocal = isoDateTime(offset: true, local: true);
+    expect(offsetAndLocal.validate('2026-01-15T10:30:00'), isTrue);
+    expect(offsetAndLocal.validate('2026-01-15T10:30:00Z'), isTrue);
+    expect(offsetAndLocal.validate('2026-01-15T10:30:00+02:00'), isTrue);
+
+    // Precision options combined with offset/local
+    final millisOffset = isoDateTime(precision: 3, offset: true);
+    expect(millisOffset.validate('2026-01-15T10:30:00.123+02:00'), isTrue);
+    expect(millisOffset.validate('2026-01-15T10:30:00+02:00'), isFalse);
+    expect(millisOffset.validate('2026-01-15T10:30:00.12+02:00'), isFalse);
+    expect(
+      millisOffset.tryParse('2026-01-15T10:30:00Z').issues.single.parameters,
+      {'precision': 3, 'offset': true},
+    );
+
+    expect(isoDateTime(precision: -1).validate('2026-01-15T10:30Z'), isTrue);
+    expect(isoDateTime(precision: -1).validate('2026-01-15T10:30:00Z'), isFalse);
+    expect(isoDateTime(precision: 0).validate('2026-01-15T10:30:00Z'), isTrue);
+    expect(isoDateTime(precision: 0).validate('2026-01-15T10:30:00.1Z'), isFalse);
+
+    // Pipes cleanly into Dart DateTime
+    final parsedDate = isoDateTime().pipe(date(), transform: DateTime.parse);
+    expect(
+      parsedDate.parse('2026-01-15T10:30:00Z'),
+      DateTime.utc(2026, 1, 15, 10, 30),
+    );
+  });
 }

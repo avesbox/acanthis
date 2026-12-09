@@ -22,7 +22,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
   <section class="live-showcase" aria-labelledby="live-title">
     <div class="live-copy">
-      <p class="eyebrow">MEET ACANTHIS 2.0</p>
+      <p class="eyebrow">LIVE VALIDATION</p>
       <h2 id="live-title">An edit.<br>A check.<br><em>A clear answer.</em></h2>
       <p>Keep validation close to the field. Live sessions track edits, async checks, and useful errors as your data changes.</p>
       <a href="/live-validation.html">Explore live validation <span aria-hidden="true">↗</span></a>
@@ -42,8 +42,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       </div>
       <div class="result-area" :aria-busy="state === 'pending'">
         <div class="result-heading"><span>FIELD RESULT</span><span class="state-label">{{ state === 'pending' ? 'Checking' : state === 'valid' ? 'Valid' : 'Needs attention' }}</span></div>
-        <div class="result-line"><code>/account/email</code><span class="result-connector" aria-hidden="true"></span><span class="result-icon" aria-hidden="true">{{ state === 'pending' ? '· · ·' : state === 'valid' ? '✓' : '!' }}</span></div>
-        <p>{{ state === 'pending' ? 'Waiting for the check to finish.' : state === 'valid' ? 'This field is ready to use.' : 'A precise path. A message you can act on.' }}</p>
+        <div class="result-line"><span class="result-path"><code>/account/email</code><span v-if="state === 'invalid'" class="issue-code">code: email</span></span><span class="result-connector" aria-hidden="true"></span><span class="result-icon" aria-hidden="true">{{ state === 'pending' ? '· · ·' : state === 'valid' ? '✓' : '!' }}</span></div>
+        <p>{{ state === 'pending' ? 'Waiting for the check to finish.' : state === 'valid' ? 'This field is ready to use.' : 'A precise path, a stable code, and a message you can localize.' }}</p>
       </div>
       <p class="preview-note">Illustrative preview with a simulated async check.</p>
     </div>
@@ -78,8 +78,10 @@ button:hover { border-color: var(--vp-c-brand-1); color: var(--vp-c-brand-1); }
 .result-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--vp-c-text-3); font-size: 10px; letter-spacing: .06em; }
 .state-label { color: var(--result-color); letter-spacing: 0; font-size: 11px; }
 .result-line { display: flex; gap: 12px; align-items: center; margin: 20px 0 12px; }
+.result-path { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .result-line code { font-size: 13px; overflow-wrap: anywhere; }
-.result-connector { flex: 1; height: 1px; background: var(--vp-c-divider); }
+.issue-code { padding: 2px 7px; border: 1px solid var(--vp-c-divider); border-radius: 4px; background: var(--vp-c-bg); color: var(--vp-c-brand-1); font-family: var(--vp-font-family-mono); font-size: 11px; line-height: 1.4; white-space: nowrap; }
+.result-connector { flex: 1; min-width: 16px; height: 1px; background: var(--vp-c-divider); }
 .result-icon { color: var(--result-color); font-weight: 700; white-space: nowrap; }
 .result-area p { font-size: 12px; color: var(--vp-c-text-2); }
 .preview-note { margin: 16px 28px 20px; color: var(--vp-c-text-3); font-size: 11px; }

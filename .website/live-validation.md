@@ -85,7 +85,9 @@ final delta = session.updateContext({'region': 'US'});
 print(delta.executedFields); // {name}
 ```
 
-Represent external changes with a context update or an edit. Keep callbacks deterministic for the supplied input and context.
+To toggle [validation groups](/contextual-rules#validation-groups) mid-session (for example, moving from draft to submit), call `session.updateGroups({'submit'})` or `session.updateGroups(null)` to clear them. Warnings and info issues show up in `session.issues` without clearing `session.validated`, and edits to [aliased keys](/schemas/objects#field-aliases) automatically revalidate their canonical field.
+
+Represent external changes with a context or group update, or an edit. Keep callbacks deterministic for the supplied input and context.
 
 ## Async checks and debouncing {#async-scheduling-and-cancellation}
 

@@ -58,12 +58,29 @@ final class AcanthisList<T> extends Schema<List<T>, List<T>>
     required bool Function(List<T>) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
     PredicateCheck<List<T>>.refinement(
       onCheck: onCheck,
       error: error,
       name: name,
+      severity: severity,
+      groups: groups,
     ),
+  );
+  @override
+  AcanthisList<T> warn({
+    required bool Function(List<T>) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
   AcanthisList<T> refineAsync(AsyncCheck<List<T>> check) =>
       _append(_AsyncCheckStep(check));
@@ -237,13 +254,13 @@ final class AcanthisList<T> extends Schema<List<T>, List<T>>
         case _CheckStep<T>(:final operation):
           run.check(value, operation);
         case _TransformStep<T>(:final operation):
-          if (run.hasIssues) return run.finish(value);
+          if (run.hasErrors) return run.finish(value);
           value = operation.apply(value);
         case _AsyncCheckStep<T>() || _AsyncTransformStep<T>():
           throw StateError('Async step in synchronous execution');
       }
       operationScope.throwIfCancelled();
-      if (!collectOperations && run.hasIssues) break;
+      if (!collectOperations && run.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -291,14 +308,14 @@ final class AcanthisList<T> extends Schema<List<T>, List<T>>
         case _AsyncCheckStep<T>(:final operation):
           await operation.evaluate(value, run.context);
         case _TransformStep<T>(:final operation):
-          if (run.hasIssues) return run.finish(value);
+          if (run.hasErrors) return run.finish(value);
           value = operation.apply(value);
         case _AsyncTransformStep<T>(:final operation):
-          if (run.hasIssues) return run.finish(value);
+          if (run.hasErrors) return run.finish(value);
           value = await operation.apply(value);
       }
       operationScope.throwIfCancelled();
-      if (!collectOperations && run.hasIssues) break;
+      if (!collectOperations && run.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -337,6 +354,7 @@ final class _ListRun<T> {
   IssueSink? _sink;
   IssueSink get sink => _sink ??= IssueSink();
   bool get hasIssues => _sink?.isNotEmpty ?? false;
+  bool get hasErrors => _sink?.hasErrors ?? false;
   late final CheckContext context = CheckContext.createContext(sink);
   void child(int index, AcanthisOutcome<T> result) {
     if (result is AcanthisInvalid<T> && !result.hasValue) {
@@ -378,8 +396,10 @@ final class _ListRun<T> {
     return finish(value);
   }
 
-  AcanthisOutcome<List<T>> finish(List<T> value) => !hasIssues
-      ? AcanthisValid(value)
+  AcanthisOutcome<List<T>> finish(List<T> value) => !hasErrors
+      ? (!hasIssues
+            ? AcanthisValid(value)
+            : AcanthisValid.withIssues(value, sink.takeIssues()))
       : AcanthisInvalid(sink.takeIssues(), value: value);
 }
 

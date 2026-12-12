@@ -117,6 +117,72 @@ object({}).passthrough().lengthProperties(2);
 
 Counts apply to the parsed map, after child defaults and unknown-key handling.
 
+## Field aliases and naming conventions {#field-aliases}
+
+APIs often send `snake_case` or legacy key names while your Dart code uses `camelCase`. Map incoming keys directly onto your canonical field names with `.alias()`, `.aliases()`, or `.namingConvention()`:
+
+```dart
+final account = object({
+  'firstName': string(),
+  'accountBalance': integer(),
+}).namingConvention(AcanthisNamingConvention.snakeCase);
+
+account.parse({'first_name': 'Ada', 'account_balance': 100});
+// => {firstName: Ada, accountBalance: 100}
+```
+
+For specific or multiple fallback names, pass them explicitly:
+
+```dart
+final profile = object({
+  'userId': string(),
+  'firstName': string(),
+}).aliases({
+  'userId': ['user_id', 'uid'],
+  'firstName': ['first_name'],
+}).unknownKeys(AcanthisUnknownKeys.reject);
+
+profile.parse({'uid': 'u2', 'first_name': 'Grace'});
+// => {userId: u2, firstName: Grace}
+```
+
+Available naming conventions: `snakeCase`, `kebabCase`, `pascalCase`, and `camelCase`. If both the canonical key and an alias are sent, the canonical key wins, and registered aliases are never flagged as unknown keys.
+
+## Sibling constraints {#sibling-constraints}
+
+Need "at least an email or a phone number", or "if a card number is present, require CVV and expiry too"? Declare those relationships directly on the object instead of writing a custom cross-field check:
+
+```dart
+final contact = object({
+  'email': string().email(),
+  'phone': string().min(5),
+}).optionals(['email', 'phone']).atLeastOneOf(['email', 'phone']);
+
+contact.validate({'email': 'ada@example.com'}); // => true
+contact.validate({});                            // => false
+
+final payment = object({
+  'cardNumber': string(),
+  'cvv': string(),
+  'expiry': string(),
+  'bankIban': string(),
+})
+    .optionals(['cardNumber', 'cvv', 'expiry', 'bankIban'])
+    .requiredWith('cardNumber', ['cvv', 'expiry'])
+    .prohibitedWith('cardNumber', ['bankIban']);
+```
+
+| Helper | Rule |
+| --- | --- |
+| `atLeastOneOf(fields)` | At least one field must be present |
+| `mutuallyExclusive(fields)` | At most one field can be present |
+| `exactlyOneOf(fields)` | Exactly one field must be present |
+| `requiredTogether(fields)` | Provide all of them, or none of them |
+| `requiredWith(field, targets)` | If `field` is present, every target is required |
+| `prohibitedWith(field, targets)` | If `field` is present, none of the targets are allowed |
+
+Each helper accepts optional `code`, `error`, `severity`, and `groups` parameters. When you need to compare field *values* (like password confirmation), use [cross-field rules](/contextual-rules).
+
 ## Recursive objects
 
 `lazy()` receives the containing object schema. Use it for a recursive field.

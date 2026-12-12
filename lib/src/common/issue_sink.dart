@@ -14,6 +14,7 @@ import 'issue.dart';
 final class IssueSink extends IterableBase<AcanthisIssue> {
   List<AcanthisIssue>? _buffer;
   List<AcanthisIssue>? _snapshot;
+  bool _hasErrors = false;
 
   IssueSink();
 
@@ -21,8 +22,12 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
     addAll(issues);
   }
 
-  IssueSink.single(String code, {Map<String, Object?> parameters = const {}}) {
-    addIssue(code, parameters: parameters);
+  IssueSink.single(
+    String code, {
+    Map<String, Object?> parameters = const {},
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+  }) {
+    addIssue(code, parameters: parameters, severity: severity);
   }
 
   @override
@@ -35,6 +40,9 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
 
   @override
   bool get isNotEmpty => _buffer != null;
+
+  /// Whether at least one error-severity diagnostic has been recorded.
+  bool get hasErrors => _hasErrors;
 
   @override
   Iterator<AcanthisIssue> get iterator =>
@@ -51,6 +59,7 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
 
   void add(AcanthisIssue issue) {
     (_buffer ??= <AcanthisIssue>[]).add(issue);
+    if (issue.severity == AcanthisIssueSeverity.error) _hasErrors = true;
     _snapshot = null;
   }
 
@@ -61,14 +70,24 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
       final source = issues._buffer;
       if (source == null) return;
       (_buffer ??= <AcanthisIssue>[]).addAll(source);
+      if (issues._hasErrors) _hasErrors = true;
       _snapshot = null;
     } else if (issues is List<AcanthisIssue>) {
       if (issues.isEmpty) return;
       // Invalidate before a custom List can throw partway through iteration.
       _snapshot = null;
       final buffer = _buffer ??= <AcanthisIssue>[];
+      final start = buffer.length;
       try {
         buffer.addAll(issues);
+        if (!_hasErrors) {
+          for (var i = start; i < buffer.length; i++) {
+            if (buffer[i].severity == AcanthisIssueSeverity.error) {
+              _hasErrors = true;
+              break;
+            }
+          }
+        }
       } finally {
         if (buffer.isEmpty) _buffer = null;
       }
@@ -84,6 +103,7 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
     List<Object> path = const [],
     Map<String, Object?> parameters = const {},
     List<List<AcanthisIssue>> branches = const [],
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
   }) {
     add(
       AcanthisIssue(
@@ -91,6 +111,7 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
         code: code.isEmpty ? 'custom' : code,
         parameters: parameters,
         branches: branches,
+        severity: severity,
       ),
     );
   }
@@ -104,6 +125,7 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
     final source = identical(child, this) ? issues : child._buffer;
     if (source == null || source.isEmpty) return;
     final buffer = _buffer ??= <AcanthisIssue>[];
+    if (child._hasErrors) _hasErrors = true;
     _snapshot = null;
     for (final issue in source) {
       buffer.add(issue.prefixed(segment));
@@ -118,12 +140,14 @@ final class IssueSink extends IterableBase<AcanthisIssue> {
     final result = _snapshot ?? _IssueSnapshot._owned(buffer);
     _buffer = null;
     _snapshot = null;
+    _hasErrors = false;
     return result;
   }
 
   void clear() {
     _buffer = null;
     _snapshot = null;
+    _hasErrors = false;
   }
 }
 

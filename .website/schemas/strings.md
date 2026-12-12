@@ -64,181 +64,145 @@ Built-in format checks validate syntax or checksums and return a `String`. All b
 
 ```dart
 // Web & emails
-string().email();      // 'ada@example.com'
-string().url();        // 'https://acanthis.dev' (scheme + host required)
-string().uri();        // 'mailto:ada@example.com' (any valid Dart Uri)
+string().email();      // 'ada@example.com' (or email())
+string().url();        // 'https://acanthis.dev' (scheme + host required; or url())
+string().uri();        // 'mailto:ada@example.com' (any valid Dart Uri; use uri() for a Uri object)
 
 // Identifiers
-string().uuid();       // '550e8400-e29b-41d4-a716-446655440000'
+string().uuid();       // '550e8400-e29b-41d4-a716-446655440000' (or uuid(), uuidv4(), uuidv7())
+string().guid();       // Any 8-4-4-4-12 hex identifier (or guid())
 string().ulid();       // '01ARZ3NDEKTSV4RRFFQ69G5FAV'
 string().cuid();       // 'cjld2cjxh0000qzrmn831i7rn'
 string().cuid2();      // 'tz4a98xxat96iws9zmbrgj3a'
-string().nanoid();     // 'V1StGXR8_Z5jdHi6B-myT'
+string().nanoid();     // 'V1StGXR8_Z5jdHi6B-myT' (or nanoid())
 
 // Dates & times (return String; use date() for DateTime)
 string().dateTime();     // '2026-01-15T10:30:00Z' (Dart DateTime.tryParse)
 string().time();         // '14:30' or '14:30:00'
-string().isoDateTime();  // '2026-01-15T10:30:00Z' (strict ISO 8601)
-string().isoDate();      // '2026-01-15' (calendar-valid ISO 8601)
-string().isoTime();      // '14:30', '14:30:00', or '14:30:00.123'
+string().isoDateTime();  // '2026-01-15T10:30:00Z' (strict ISO 8601; or isoDateTime())
+string().isoDate();      // '2026-01-15' (calendar-valid ISO 8601; or isoDate())
+string().isoTime();      // '14:30', '14:30:00', or '14:30:00.123' (or isoTime())
 
 // Tokens & encoding
 string().jwt();        // 3-segment Base64URL JWT structure
 string().base64();     // 'SGVsbG8='
 
 // Financial (format & checksum only)
-string().card();       // 13–19 digits with Luhn checksum
+string().card();       // 13–19 digits with Luhn checksum (non-digit characters ignored)
 string().iban();       // 15–34 char electronic IBAN (ISO 7064 Mod 97-10)
 
-// Colors
-string().hexColor();   // '#3b82f6'
+// Colors & async password check
+string().hexColor();       // '#3b82f6'
+string().uncompromised();  // Async HIBP k-anonymity check
 ```
 
 ### Emails {#emails}
 
-To validate email addresses:
+`email()` (alias for `string().email()`) validates addresses using [email_validator](https://pub.dev/packages/email_validator) by default. Pass `pattern:` when you need a specific rule, or reuse one of the built-in presets on `AcanthisRegexes`:
 
 ```dart
-email() // Alias for string().email()
+email().validate('ada@example.com');                          // => true
+email(pattern: AcanthisRegexes.html5Email).validate('a@b.c'); // => true
+email(pattern: AcanthisRegexes.rfc5322Email);
 ```
 
-By default, the email check uses the [Email Validator](https://pub.dev/packages/email_validator) package which is widely used in Dart/Flutter.
-To customize the email validation, you can provide a `pattern` parameter to the `email()` method.
+### UUIDs and GUIDs
 
-Acanthis exports several useful regexes you could use.
-
-```dart
-email(pattern: AcanthisRegexes.html5Email) // HTML5 email regex
-email(pattern: AcanthisRegexes.rfc5322Email) // RFC 5322 email regex
-```
-
-### UUIDs
-
-To validate UUIDs, use:
+`uuid()` accepts any RFC 9562/4122 UUID. Pass `version:` or use the `uuidv4()` / `uuidv7()` shorthands to pin a version. Use `guid()` when you want any 8-4-4-4-12 hex identifier without enforcing the RFC variant bits:
 
 ```dart
-uuid() // Alias for string().uuid()
-```
-
-To specify a particular UUID version, pass the `version` parameter:
-
-```dart
-uuid(version: UuidVersion.v4) // Validate only version 4 UUIDs
-
-// for convenience, Acanthis also provides version-specific methods:
-uuidv4() // Alias for string().uuid(version: UuidVersion.v4)
-uuidv7() // Alias for string().uuid(version: UuidVersion.v7)
-```
-
-The RFC 9562/4122 UUID spec requires the first two bits of byte 8 to be 10. Other UUID-like identifiers do not enforce this constraint. To validate any UUID-like identifier:
-
-```dart
-guid() // Alias for string().guid()
+uuid();                           // Any RFC 9562/4122 UUID
+uuid(version: UuidVersion.v4);    // Version 4 only (shorthand: uuidv4())
+uuid(version: UuidVersion.v7);    // Version 7 only (shorthand: uuidv7())
+guid();                           // Any 8-4-4-4-12 hex identifier
 ```
 
 ### URLs
 
-To validate any RFC 3986 URL with a scheme and host, use:
+`url()` validates an RFC 3986 URL with a scheme and non-empty host. Pass anchored `RegExp` patterns to `hostname:` or `protocol:` to restrict allowed destinations. Note that `protocol` matches Dart's `Uri.scheme` without the trailing `:` (`'https'`, not `'https:'`):
 
 ```dart
-url() // Alias for string().url()
+final hostSchema = url(hostname: RegExp(r'^(?:[a-z0-9-]+\.)?example\.com$'));
+hostSchema.validate('https://example.com');      // => true
+hostSchema.validate('https://sub.example.com');  // => true
+hostSchema.validate('https://evil-example.com'); // => false
+hostSchema.validate('https://example.org');      // => false
+
+final protocolSchema = url(protocol: RegExp(r'^https?$'));
+protocolSchema.validate('https://example.com');  // => true
+protocolSchema.validate('http://example.com');   // => true
+protocolSchema.validate('ftp://example.com');    // => false
 ```
-
-To validate a URL with a specific hostname or protocol, pass a `RegExp` to the `hostname` or `protocol` parameters:
-
-```dart
-final schema = url(hostname: RegExp(r'example\.com$')); // Only example.com and subdomains
-schema.parse('https://example.com'); // ✅
-schema.parse('https://sub.example.com'); // ✅
-schema.parse('https://example.org'); // ❌ hostname mismatch
-
-final protocolSchema = url(protocol: RegExp(r'https?')); // Only http or https
-protocolSchema.parse('https://example.com'); // ✅
-protocolSchema.parse('http://example.com'); // ✅
-protocolSchema.parse('ftp://example.com'); // ❌ protocol mismatch
-```
-
 
 ### Credit card numbers
 
-Validate a card number with 13–19 digits and a Luhn checksum:
+`card()` validates 13–19 digits against the Luhn checksum. Non-digit characters (such as spaces or hyphens) are ignored before checking:
 
 ```dart
-final card = card(); // alias for string().card()
-card.parse('4242 4242 4242 4242'); // ✅
-card.parse('424242424242424242'); // ✅
-card.parse('4242-4242-4242-4242'); // ✅
-card.parse('4242  4242 4242 4242'); // ❌ no repeated separators
+final cardSchema = card();
+cardSchema.validate('4242 4242 4242 4242'); // => true
+cardSchema.validate('424242424242424242');  // => true
+cardSchema.validate('4242-4242-4242-4242'); // => true
+cardSchema.validate('4242 4242 4242 4243'); // => false (invalid checksum)
 ```
 
 ### IBANs
 
-Validate an IBAN (International Bank Account Number): 2-letter country code, 2 check digits, and 11–30 alphanumeric characters (15–34 total). The checksum is validated using [ISO 7064 Mod 97-10](https://en.wikipedia.org/wiki/International_Bank_Account_Number#Validating_the_IBAN). The country registry is not consulted, so any valid checksum passes regardless of country code.
-
-Electronic format only is accepted (no spaces or separators). Use `.transform(...)` to remove whitespace before validation.
+`iban()` checks electronic IBAN format (2-letter country code, 2 check digits, 11–30 alphanumeric characters) and validates the [ISO 7064 Mod 97-10](https://en.wikipedia.org/wiki/International_Bank_Account_Number#Validating_the_IBAN) checksum. Spaces are rejected; strip them first with `.transform(...)` if your UI allows grouped input:
 
 ```dart
-final iban = iban(); // alias for string().iban()
-iban.parse('DE44500000000000000000'); // ✅
-iban.parse('DE44 5000 0000 0000 0000 00'); // ❌ spaces not allowed
-iban.parse('DE44500000000000000001'); // ❌ invalid checksum
+final ibanSchema = iban();
+ibanSchema.validate('DE89370400440532013000');       // => true
+ibanSchema.validate('DE89 3704 0044 0532 0130 00');  // => false (spaces)
+ibanSchema.validate('DE89370400440532013001');       // => false (bad checksum)
 ```
 
 ### ISO datetimes
 
-Validate strict ISO 8601 datetime strings (calendar-valid dates, uppercase `T` separator, and `Z` UTC suffix by default). Unlike `string().dateTime()` (which delegates to Dart's `DateTime.tryParse`), invalid calendar dates such as `2024-02-30` are rejected instead of overflowing.
+`isoDateTime()` validates strict ISO 8601 timestamps (calendar-valid date, uppercase `T`, and UTC `Z` by default). Unlike `string().dateTime()` (which uses Dart's `DateTime.tryParse`), invalid calendar dates like `2024-02-30` fail instead of rolling over to March:
 
 ```dart
-final timestamp = isoDateTime(); // alias for string().isoDateTime()
-timestamp.parse('2026-01-15T10:30:00Z'); // ✅
-timestamp.parse('2026-01-15T10:30:00.123Z'); // ✅
-timestamp.parse('2026-01-15T10:30:00+02:00'); // ❌ offset not enabled
-timestamp.parse('2024-02-30T10:30:00Z'); // ❌ invalid calendar date
-```
+final timestamp = isoDateTime();
+timestamp.validate('2026-01-15T10:30:00Z');       // => true
+timestamp.validate('2026-01-15T10:30:00.123Z');   // => true
+timestamp.validate('2026-01-15T10:30:00+02:00');  // => false (offset off)
+timestamp.validate('2024-02-30T10:30:00Z');       // => false (invalid date)
 
-Use `offset`, `local`, and `precision` to customize accepted timestamps:
-
-```dart
-// Allow numeric timezone offsets (±HH:MM, ±HHMM, ±HH) in addition to Z
-isoDateTime(offset: true).parse('2026-01-15T10:30:00+02:00'); // ✅
-
-// Allow local datetimes without a timezone suffix
-isoDateTime(local: true).parse('2026-01-15T10:30:00'); // ✅
-
-// Enforce fractional second precision (-1 = minutes only, 0 = whole seconds, n = exact digits)
-isoDateTime(precision: 3).parse('2026-01-15T10:30:00.123Z'); // ✅
-isoDateTime(precision: 0).parse('2026-01-15T10:30:00Z'); // ✅
-isoDateTime(precision: -1).parse('2026-01-15T10:30Z'); // ✅
+// Enable offsets (±HH:MM, ±HHMM, ±HH), local timestamps, or exact precision
+isoDateTime(offset: true).validate('2026-01-15T10:30:00+02:00'); // => true
+isoDateTime(local: true).validate('2026-01-15T10:30:00');        // => true
+isoDateTime(precision: 3).validate('2026-01-15T10:30:00.123Z');  // => true
+isoDateTime(precision: 0).validate('2026-01-15T10:30:00Z');      // => true
+isoDateTime(precision: -1).validate('2026-01-15T10:30Z');        // => true
 ```
 
 ### ISO dates
 
-Validate strict calendar-accurate ISO 8601 date strings (`YYYY-MM-DD`), including leap-year rules:
+`isoDate()` validates strict calendar-accurate `YYYY-MM-DD` strings, including leap years:
 
 ```dart
-final day = isoDate(); // alias for string().isoDate()
-day.parse('2026-01-15'); // ✅
-day.parse('2024-02-29'); // ✅ leap year
-day.parse('2023-02-29'); // ❌ not a leap year
-day.parse('2026-04-31'); // ❌ invalid day
+final day = isoDate();
+day.validate('2026-01-15'); // => true
+day.validate('2024-02-29'); // => true (leap year)
+day.validate('2023-02-29'); // => false
+day.validate('2026-04-31'); // => false
 ```
 
 ### ISO times
 
-Validate strict 24-hour ISO 8601 time strings (`HH:MM`, `HH:MM:SS`, or `HH:MM:SS.fff...`):
+`isoTime()` validates strict 24-hour `HH:MM`, `HH:MM:SS`, or `HH:MM:SS.fff...` strings. Pass `precision:` (`-1` for minutes only, `0` for whole seconds, or `n` for exact fractional digits):
 
 ```dart
-final clock = isoTime(); // alias for string().isoTime()
-clock.parse('09:30'); // ✅
-clock.parse('09:30:45'); // ✅
-clock.parse('09:30:45.123'); // ✅
-clock.parse('9:30'); // ❌ two-digit hour required
-clock.parse('09:30:45Z'); // ❌ timezone not allowed
+final clock = isoTime();
+clock.validate('09:30');          // => true
+clock.validate('09:30:45');       // => true
+clock.validate('09:30:45.123');   // => true
+clock.validate('9:30');           // => false (two-digit hour required)
+clock.validate('09:30:45Z');      // => false (timezone not allowed)
 
-// Enforce precision (-1 = HH:MM, 0 = HH:MM:SS, n = exact fractional digits)
-isoTime(precision: -1).parse('09:30'); // ✅
-isoTime(precision: 0).parse('09:30:45'); // ✅
-isoTime(precision: 3).parse('09:30:45.123'); // ✅
+isoTime(precision: -1).validate('09:30');       // => true
+isoTime(precision: 0).validate('09:30:45');     // => true
+isoTime(precision: 3).validate('09:30:45.123'); // => true
 ```
 
 ### Compromised passwords (async)
@@ -260,4 +224,4 @@ string().encode();       // UTF-8 -> Base64
 string().decode();       // Base64 -> UTF-8 (malformed input yields a transform issue)
 ```
 
-Operations execute in declaration order: put `.trim()` before `.min(2)` if length should be checked after trimming. For cross-type conversion or nominal types, see [transforms, pipes & `mapOutput`](/schemas/transformations) and [branding](/branding).
+Operations execute in declaration order: put `.trim()` before `.min(2)` if length should be checked after trimming. For typed `Enum` or `Uri` outputs, see [Dart types](/schemas/dart-types); for cross-type conversion or nominal types, see [transforms, pipes & `mapOutput`](/schemas/transformations) and [branding](/branding). For strict JSON Schema / OpenAPI export rules (such as `min`/`max` UTF-16 semantics), see [export compatibility](/export-compatibility).

@@ -19,19 +19,22 @@ import Home from './components/hero.vue'
 ```dart
 import 'package:acanthis/acanthis.dart';
 
-final account = object({
-  'name': string().min(2),
-  'email': string().email(),
-});
+void main() {
+  final account = object({
+    'name': string().trim().min(2),
+    'email': string().email(),
+  });
 
-final result = account.tryParse({
-  'name': 'Ada',
-  'email': 'ada@example.com',
-});
+  final result = account.tryParse({
+    'name': ' Ada ',
+    'email': 'ada@example.com',
+  });
 
-print(result.isValid); // true
-if (result is AcanthisValid<Map<String, Object?>>) {
-  print(result.value['name']); // Ada
+  if (result.isValid) {
+    print(result.value['name']); // Ada
+  } else {
+    print(result.issues.formatFields());
+  }
 }
 ```
 

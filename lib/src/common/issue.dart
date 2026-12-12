@@ -4,6 +4,12 @@ import 'package:meta/meta.dart';
 
 import 'i18n.dart';
 
+/// Severity level of a validation diagnostic.
+///
+/// Only [error] issues make a validation outcome invalid. [warning] and [info]
+/// issues are carried on [AcanthisValid.issues] without rejecting the value.
+enum AcanthisIssueSeverity { error, warning, info }
+
 /// A stable, machine-readable validation diagnostic.
 @immutable
 final class AcanthisIssue {
@@ -13,6 +19,7 @@ final class AcanthisIssue {
     Map<String, Object?> parameters = const {},
     List<List<AcanthisIssue>> branches = const [],
     this.defaultCatalog,
+    this.severity = AcanthisIssueSeverity.error,
   }) : path = path.isEmpty ? const [] : List.unmodifiable(path),
        parameters = freezeIssueParameters(parameters),
        branches = branches.isEmpty
@@ -26,6 +33,7 @@ final class AcanthisIssue {
   final List<Object> path;
   final String code;
   final Map<String, Object?> parameters;
+  final AcanthisIssueSeverity severity;
 
   /// Per-check presentation defaults, excluded from equality and transport.
   final AcanthisMessageCatalog? defaultCatalog;
@@ -41,6 +49,7 @@ final class AcanthisIssue {
     required this.parameters,
     required this.branches,
     required this.defaultCatalog,
+    required this.severity,
   });
 
   AcanthisIssue prefixed(Object segment) {
@@ -52,6 +61,7 @@ final class AcanthisIssue {
       code: code,
       parameters: parameters,
       defaultCatalog: defaultCatalog,
+      severity: severity,
       branches: branches.isEmpty
           ? const []
           : List.unmodifiable([
@@ -78,6 +88,7 @@ final class AcanthisIssue {
     'code': code,
     'parameters': parameters,
     'message': formatMessage(catalog: catalog),
+    if (severity != AcanthisIssueSeverity.error) 'severity': severity.name,
     if (branches.isNotEmpty)
       'branches': [
         for (final branch in branches)
@@ -90,6 +101,7 @@ final class AcanthisIssue {
     'path': path,
     'code': code,
     'parameters': parameters,
+    if (severity != AcanthisIssueSeverity.error) 'severity': severity.name,
     if (branches.isNotEmpty)
       'branches': [
         for (final branch in branches)
@@ -110,6 +122,7 @@ final class AcanthisIssue {
   bool operator ==(Object other) =>
       other is AcanthisIssue &&
       other.code == code &&
+      other.severity == severity &&
       _deepEqual(other.parameters, parameters) &&
       _deepEqual(other.branches, branches) &&
       _samePath(other.path, path);
@@ -117,6 +130,7 @@ final class AcanthisIssue {
   @override
   int get hashCode => Object.hash(
     code,
+    severity,
     Object.hashAll(path),
     _deepHash(parameters),
     _deepHash(branches),

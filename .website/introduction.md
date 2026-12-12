@@ -44,14 +44,33 @@ import 'package:acanthis/acanthis.dart';
 
 ## Choose your next step
 
-| You want to… | Read |
-| --- | --- |
-| Define and parse your first object | [Quick start](/basic-usage) |
-| Find a type or a check | [Schema reference](/defining-schemas) |
-| Show useful errors | [Results and issues](/validation-results) |
-| Validate a form as it changes | [Live validation](/live-validation) |
-| Share a JSON contract | [JSON Schema](/json-schema) |
-| Add IDE checks and typed DTO assists | [Analyzer plugin](/analyzer-plugin) |
-| Upgrade an existing project | [Migrating to V2](/migration-2) |
+<div class="doc-cards">
+  <a href="/basic-usage.html">
+    <strong>Quick start</strong>
+    <span>Define your first object, parse input, and handle validation errors.</span>
+  </a>
+  <a href="/defining-schemas.html">
+    <strong>Schema reference</strong>
+    <span>Browse all built-in types, Dart-native schemas, unions, and composition.</span>
+  </a>
+  <a href="/validation-results.html">
+    <strong>Results, issues &amp; warnings</strong>
+    <span>Format field errors, localize messages, or serialize wire-ready payloads.</span>
+  </a>
+  <a href="/live-validation.html">
+    <strong>Live validation</strong>
+    <span>Revalidate forms incrementally as fields change, with async debouncing.</span>
+  </a>
+  <a href="/json-schema.html">
+    <strong>JSON Schema &amp; OpenAPI</strong>
+    <span>Export audited contracts and named component bundles, or import specs.</span>
+  </a>
+  <a href="/analyzer-plugin.html">
+    <strong>Analyzer plugin</strong>
+    <span>Add native Dart 3.13 IDE diagnostics, quick fixes, and typed DTO assists.</span>
+  </a>
+</div>
 
-Acanthis does not require code generation. Objects produce maps; use `.brand()`, `.mapOutput()`, a [class schema](/schemas/instances#class-schemas), or the optional [analyzer plugin](/analyzer-plugin) DTO assist when you want nominal Dart types as output.
+Upgrading from V1? Follow the [V2 migration guide](/migration-2).
+
+Acanthis needs no `build_runner` or code generation. Objects return maps; reach for `.brand()`, `.mapOutput()`, a [class schema](/schemas/instances#class-schemas), or the optional [Analyzer plugin](/analyzer-plugin) DTO assist when you want nominal Dart types as output.

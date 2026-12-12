@@ -25,6 +25,10 @@ class SignupPage extends StatefulWidget {
 }
 
 class _SignupPageState extends State<SignupPage> {
+  static final _catalog = AcanthisMessageCatalogs.english.extend({
+    'available': (_) => 'Username is unavailable',
+  });
+
   AcanthisAsyncLiveSession? _session;
   bool _busy = true;
   bool _saving = false;
@@ -143,10 +147,7 @@ class _SignupPageState extends State<SignupPage> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    final catalog = AcanthisMessageCatalogs.english.extend({
-      'available': (_) => 'Username is unavailable',
-    });
-    final errors = session?.issues.formatFields(catalog: catalog) ?? <String, List<String>>{};
+    final errors = session?.issues.formatFields(catalog: _catalog) ?? <String, List<String>>{};
     return Scaffold(
       appBar: AppBar(title: const Text('Create an account')),
       body: SingleChildScrollView(

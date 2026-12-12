@@ -23,29 +23,37 @@ Every child, constraint, default, and annotation must pass the audit.
 | Native behavior | Export |
 | --- | --- |
 | Unconstrained strings, numbers, booleans, scalar literals | Supported when scalar equality is representable |
-| Objects, lists, tuples, nullable values, string-key records | Supported when their children and checks are supported |
+| Objects, lists, sets (scalar elements), untyped and typed record tuples (`tuple2`–`tuple5`), nullable values, string-key records | Supported when their children and checks are supported |
 | Optional fields, defaults, PATCH, unknown-key policies | Supported; input/output modes can differ |
+| Object field aliases (`alias`, `aliases`, `namingConvention`) | Supported in `output` mode (canonical names); rejected in `input` mode |
+| Object sibling constraints (`atLeastOneOf`, `mutuallyExclusive`, `exactlyOneOf`, `requiredTogether`, `requiredWith`, `prohibitedWith`) | Supported as `allOf` clauses when `severity == error` and ungrouped |
 | Numeric bounds, scalar equality/enumeration, boolean checks | Supported with representable finite constraints |
+| `enumeration()` (without `byIndex`, checks, or transforms) | Supported in `input` mode (`{type: string, enum: [...]}`); rejected in `output` mode |
 | Empty/nonempty string constraints and `contained()` / `enumerated()` | Supported |
 | Representation-preserving `.brand()` wrappers (without brand-level checks/transforms) | Supported; optional `x-acanthis-brand` via `includeBrandExtension: true` |
-| List lengths, scalar membership, uniqueness | Supported within the audited equality subset |
+| List and set lengths, scalar membership, uniqueness | Supported within the audited equality subset |
 | Object property counts | Supported |
-| Plain unions, scalar templates, stable recursive objects | Supported subset; recursion uses local references |
+| Plain unions, property-based `discriminatedUnion()`, scalar templates, stable recursive objects | Supported subset (`discriminatedUnion` emits `anyOf` + `discriminator`; recursion uses local references) |
 | Field-described instances | Declared JSON representation; getters do not run |
 | General string lengths, patterns, and formats | Rejected |
 | Dart `integer()` / `doubleType()` restrictions | Rejected |
-| Coercion, transforms, pipes, custom/async checks, guarded unions, field rules | Rejected |
-| Native dates and opaque domain schemas | Rejected |
+| Coercion, transforms, pipes, `mapOutput()`, custom/async checks, guarded unions, `discriminatedUnionBy()`, field rules | Rejected |
+| Native `date()`, `uri()`, `duration()`, `bigInt()`, `bytes()`, `stringBool()`, and opaque domain schemas | Rejected |
 
-## Why a check can be rejected
+## Why some checks are rejected
 
-Native string lengths count UTF-16 code units; JSON Schema lengths count Unicode code points. Dart `int` and `double` are distinct runtime representations; JSON numeric types cannot enforce that distinction. Arbitrary callbacks cannot be translated into declarative JSON constraints.
+Acanthis never silently drops a check when exporting. Three mismatches explain most export errors:
 
-Use an [imported JSON contract](/json-schema#import-a-contract) when JSON semantics are the requirement. Keep additional application checks explicit when a published contract describes only a boundary subset.
+- **UTF-16 vs Unicode code points:** Dart's `String.length` (used by `min`/`max`/`length`) counts UTF-16 code units, while JSON Schema `minLength`/`maxLength` counts Unicode code points.
+- **Dart `int` vs `double`:** JSON has only one `number` type, so Dart-specific `integer()`/`doubleType()` runtime checks cannot be guaranteed identically in JSON Schema.
+- **Imperative Dart code:** Arbitrary callbacks (`.refine()`, `.transform()`, `.pipe()`, `.mapOutput()`, `.coerce()`, guarded variants, and custom field rules) have no declarative JSON Schema equivalent.
+
+When you need exact JSON Schema semantics (including `minLength` and `pattern`), start from an [imported JSON contract](/json-schema#import-a-contract) or keep an explicit boundary schema for export and apply Dart-only checks afterward.
 
 ## Input versus output
 
-Input mode describes accepted JSON, including missing/null values handled by valid defaults. Output mode describes successful parsed values, including the effects of stripping and defaults. Neither describes invalid recovery. An external validator may validate input without applying Acanthis's transformations to it.
+- **`AcanthisSchemaMode.input`** describes JSON values accepted by the schema (including omitted/null fields filled by defaults).
+- **`AcanthisSchemaMode.output`** describes values returned after parsing succeeds (after defaults and unknown-key stripping).
 
 ## Handle an export failure {#handle-unsupported-schemas}
 
@@ -54,9 +62,9 @@ final schema = object({'email': string().email()});
 try {
   schema.toJsonSchema();
 } on AcanthisSchemaExportException catch (error) {
-  print(error.path); // Points to the unsupported part of the schema.
-  print(error.reason);
+  print(error.path);   // Points to the unsupported field
+  print(error.reason); // Explains why export refused it
 }
 ```
 
-Export does not execute arbitrary validation, conversion, getter, or constructor callbacks. Supported metadata is serialized to fresh JSON containers; cycles and unsafe annotation values fail explicitly.
+Export never runs validation, conversion, getter, or constructor callbacks. Metadata is copied into fresh JSON containers; cyclic or non-JSON metadata fails explicitly.

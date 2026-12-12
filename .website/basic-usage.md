@@ -5,7 +5,21 @@ description: Define a schema, parse input, and handle validation issues.
 
 # Quick start {#basic-usage}
 
-This page covers the core workflow. [Install Acanthis](/introduction#installation), then import the package:
+Requires **Dart 3.13+** (or a matching Flutter SDK). Install Acanthis:
+
+::: code-group
+
+```sh [Dart]
+dart pub add acanthis
+```
+
+```sh [Flutter]
+flutter pub add acanthis
+```
+
+:::
+
+Then import the package:
 
 ```dart
 import 'package:acanthis/acanthis.dart';
@@ -83,9 +97,9 @@ String? validateEmail(String? input) {
 }
 ```
 
-Pass `validateEmail` to `TextFormField(validator: validateEmail)`. For async checks and several related fields, follow the [Flutter live-form recipe](/flutter-live-form).
-
 <span id="flutter-textformfield"></span>
+
+Pass `validateEmail` to `TextFormField(validator: validateEmail)`. For async checks and several related fields, follow the [Flutter live-form recipe](/flutter-live-form).
 
 ## Transform values
 

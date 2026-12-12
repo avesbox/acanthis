@@ -4,6 +4,7 @@ import '../common/validation_scope.dart';
 import 'dart:core';
 import 'dart:core' as core;
 
+import '../common/issue.dart' show AcanthisIssueSeverity;
 import '../common/issue_sink.dart';
 import '../common/operations.dart';
 import '../common/results.dart';
@@ -89,8 +90,29 @@ final class AcanthisNumeric<T extends num> extends Schema<T, T>
     required bool Function(T) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
-    PredicateCheck<T>.refinement(onCheck: onCheck, error: error, name: name),
+    PredicateCheck<T>.refinement(
+      onCheck: onCheck,
+      error: error,
+      name: name,
+      severity: severity,
+      groups: groups,
+    ),
+  );
+  @override
+  AcanthisNumeric<T> warn({
+    required bool Function(T) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
   AcanthisNumeric<T> refineAsync(AsyncCheck<T> check) =>
       _append(_AsyncCheckStep<T>(check));
@@ -214,7 +236,7 @@ final class AcanthisNumeric<T extends num> extends Schema<T, T>
         case _CheckStep<T>(:final operation):
           run.check(value, operation);
         case _TransformStep<T>(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
@@ -222,7 +244,7 @@ final class AcanthisNumeric<T extends num> extends Schema<T, T>
           throw StateError('Async step in synchronous execution');
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -247,16 +269,16 @@ final class AcanthisNumeric<T extends num> extends Schema<T, T>
         case _AsyncCheckStep<T>(:final operation):
           await operation.evaluate(value, run.context);
         case _TransformStep<T>(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
         case _AsyncTransformStep<T>(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           value = await operation.apply(value);
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -341,8 +363,10 @@ final class _NumericRun<T extends num> {
     return operation.apply(value);
   }
 
-  AcanthisOutcome<T> finish(T value) => sink.isEmpty
-      ? AcanthisValid<T>(value)
+  AcanthisOutcome<T> finish(T value) => !sink.hasErrors
+      ? (sink.isEmpty
+            ? AcanthisValid<T>(value)
+            : AcanthisValid<T>.withIssues(value, sink.takeIssues()))
       : AcanthisInvalid<T>(sink.takeIssues(), value: value);
 }
 

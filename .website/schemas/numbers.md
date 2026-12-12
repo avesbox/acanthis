@@ -54,7 +54,7 @@ print(doubleType().coerce().parse('3')); // 3.0
 print(number().pow(2).parse(4)); // 16
 ```
 
-Coercion rejects fractional values for `integer()` rather than rounding them. See the [conversion table](/schemas/transformations#accepted-conversions) for accepted inputs.
+Coercion rejects fractional values for `integer()` rather than rounding them. For arbitrary-precision integers, use [`bigInt()`](/schemas/dart-types#bigint). See the [conversion table](/schemas/transformations#accepted-conversions) for accepted inputs.
 
 ## Booleans
 
@@ -67,6 +67,35 @@ print(boolean().coerce().parse(' FALSE ')); // false
 ```
 
 Boolean coercion also accepts numeric `0`/`1` and trimmed, case-insensitive strings `'true'`, `'false'`, `'0'`, and `'1'`. It rejects `'yes'` and other numbers.
+
+### String booleans (`stringBool()`) {#string-bool}
+
+Environment variables, query parameters, and HTML forms often send booleans as `'yes'`, `'on'`, `'1'`, or `'false'`. `stringBool()` parses those into a real `bool`:
+
+```dart
+final debug = stringBool();
+
+debug.parse('YES');    // => true
+debug.parse(' on ');   // => true
+debug.parse('0');      // => false
+debug.parse(false);    // => false
+debug.validate('nope'); // => false
+```
+
+Out of the box, it trims whitespace, ignores case, and recognizes `true`, `1`, `yes`, `on`, `y` as `true` and `false`, `0`, `no`, `off`, `n` as `false`. You can override either list or require exact casing:
+
+```dart
+final yn = stringBool(
+  truthy: {'Y'},
+  falsy: {'N'},
+  caseSensitive: true,
+);
+
+yn.parse('Y');    // => true
+yn.validate('y'); // => false
+```
+
+Just like `boolean()`, you can chain `.isTrue()` or `.isFalse()`.
 
 ## Dates
 
@@ -99,4 +128,4 @@ print(epoch.millisecondsSinceEpoch); // 0
 
 Numeric input requires `.coerce()` and is interpreted as milliseconds since the epoch. Fractional milliseconds are truncated. Non-finite values and timestamps outside ±8,640,000,000,000,000 fail validation with a type issue.
 
-Native date schemas are not JSON-exportable. Use an explicit JSON boundary contract when sharing dates with other systems.
+Native date schemas are not JSON-exportable. Use an explicit JSON boundary contract (such as [`isoDateTime()`](/schemas/strings#iso-datetimes)) when sharing dates with other systems. For time spans, see [`duration()`](/schemas/dart-types#duration) and [export compatibility](/export-compatibility).

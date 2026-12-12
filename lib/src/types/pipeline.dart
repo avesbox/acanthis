@@ -92,7 +92,9 @@ final class AcanthisPipeline<A, B>
     try {
       final converted = transformFn(source.value);
       scope.throwIfCancelled();
-      return AcanthisValid(converted);
+      return source.issues.isEmpty
+          ? AcanthisValid(converted)
+          : AcanthisValid.withIssues(converted, source.issues);
     } on FormatException {
       return AcanthisInvalid<B>.withoutValue([
         AcanthisIssue(path: const [], code: 'transform'),
@@ -100,12 +102,32 @@ final class AcanthisPipeline<A, B>
     }
   }
 
+  AcanthisOutcome<B> _mergeWarnings(
+    List<AcanthisIssue> prefix,
+    AcanthisOutcome<B> output,
+  ) {
+    if (prefix.isEmpty) return output;
+    final combined = [...prefix, ...output.issues];
+    if (output is AcanthisValid<B>) {
+      return AcanthisValid<B>.withIssues(output.value, combined);
+    }
+    final invalid = output as AcanthisInvalid<B>;
+    return invalid.hasValue
+        ? AcanthisInvalid<B>(combined, value: invalid.value)
+        : AcanthisInvalid<B>.withoutValue(
+            combined,
+            partialValue: invalid.partialValue,
+          );
+  }
+
   @override
   AcanthisOutcome<B> parseValue(Object? input, bool collect) {
     final converted = _convert(
       collect ? inType.tryParse(input) : inType.parseOutcome(input),
     );
-    return converted.isValid ? _output(converted.value, collect) : converted;
+    return converted.isValid
+        ? _mergeWarnings(converted.issues, _output(converted.value, collect))
+        : converted;
   }
 
   @override
@@ -117,7 +139,10 @@ final class AcanthisPipeline<A, B>
       await parseMapChildAsync(inType, input, collect),
     );
     return converted.isValid
-        ? parseMapChildAsync(outType, converted.value, collect)
+        ? _mergeWarnings(
+            converted.issues,
+            await parseMapChildAsync(outType, converted.value, collect),
+          )
         : converted;
   }
 }

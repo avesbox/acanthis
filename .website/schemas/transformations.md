@@ -90,8 +90,13 @@ print(count.validate('3.5')); // false
 | `number().coerce()` | Trimmed strings accepted by `num.tryParse` |
 | `integer().coerce()` | Finite whole numbers and numeric strings representing whole numbers |
 | `doubleType().coerce()` | Finite numbers and strings parsing to finite doubles |
-| `boolean().coerce()` | Numeric 0/1; trimmed, case-insensitive strings true/false/0/1 |
+| `boolean().coerce()` | Numeric 0/1; trimmed, case-insensitive strings true/false/0/1 (use [`stringBool()`](/schemas/numbers#string-bool) for yes/no/on/off) |
 | `date().coerce()` | Numeric milliseconds since the epoch; date strings already work with `date()` |
+| `enumeration().coerce()` | Integer enum indices (equivalent to `byIndex: true`) |
+| `duration().coerce()` | Finite numeric milliseconds; ISO-8601 duration strings already work with `duration()` |
+| `bigInt().coerce()` | Dart `int` values and trimmed integer strings |
+| `bytes().coerce()` | `List<int>` (each element `0..255`) and Base64 strings |
+| `set().coerce()` | Silently deduplicates duplicate items instead of emitting `uniqueItems` |
 
 Coercion does not stringify arbitrary maps or lists. Null follows the nullable/default policy. Already correctly typed numeric values bypass conversion; add `.finite()` when required. Date parsing follows Dart's parser and timezone behavior.
 
@@ -113,7 +118,7 @@ The first successful plain branch supplies the result. Put the branch whose conv
 
 | Callback | Behavior when it throws |
 | --- | --- |
-| Pipeline converter | `FormatException` becomes a `transform` issue; other exceptions propagate |
+| Pipeline converter, `mapOutput()`, or `.brand()` wrapper | `FormatException` becomes a `transform` issue; other exceptions propagate |
 | Refinement, transform, rule, getter, or factory | Exceptions propagate |
 
 `tryParse()` handles validation failures; it does not catch every application error. Handle service failures explicitly when they need a different UI response from invalid input. Native pipelines and arbitrary transformations are rejected by [strict export](/export-compatibility).

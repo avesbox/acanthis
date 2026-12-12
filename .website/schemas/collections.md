@@ -1,8 +1,8 @@
 ---
-description: Validate repeated elements with lists and positional elements with tuples.
+description: Validate repeated elements with lists and sets, and positional elements with untyped or Dart Record tuples.
 ---
 
-# Lists and tuples
+# Lists, sets, and tuples
 
 ## Lists
 
@@ -50,9 +50,43 @@ final element = names.unwrap();
 print(element.tryParse('A').isValid); // false
 ```
 
+## Sets {#sets}
+
+Use `set(schema)` (or `schema.set()`) when duplicates shouldn't slip through and you want a `Set<T>` back. It accepts either a `List` or a `Set`.
+
+```dart
+final tags = string().min(2).set().min(1).max(5);
+
+tags.parse(['dart', 'flutter']); // => {'dart', 'flutter'}
+tags.validate(['dart', 'dart']); // => false (duplicate at index 1)
+```
+
+If you'd rather deduplicate silently instead of failing on duplicates, add `.coerce()`:
+
+```dart
+tags.coerce().parse(['dart', 'dart']); // => {'dart'}
+```
+
+Sets support the same collection checks as lists: `.min()`, `.max()`, `.length()`, `.notEmpty()`, `.contains()`, `.anyOf()`, `.everyOf()`, and `.unwrap()`.
+
 ## Tuples
 
-`tuple()` assigns a schema to each position and requires the declared length. Output is a heterogeneous list.
+### Typed Dart record tuples (`tuple2()`–`tuple5()`) {#record-tuples}
+
+When you know the exact type at each position, use `tuple2()` through `tuple5()` to get a typed Dart `Record` you can destructure right away. They accept either a `List` or an existing `Record`:
+
+```dart
+final userRow = tuple2(string(), integer());
+
+final (name, age) = userRow.parse(['Ada', 36]);
+// name is String, age is int
+
+userRow.parse(('Grace', 85)); // => ('Grace', 85)
+```
+
+### Untyped tuples (`tuple()`)
+
+For more than five elements or dynamic lengths, `tuple()` validates each position and returns a `List<Object?>`.
 
 ```dart
 final point = tuple([string(), number(), number()]);

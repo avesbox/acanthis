@@ -4,67 +4,118 @@ description: Choose a native schema, compose it with other schemas, and add chec
 
 # Schema reference {#defining-schemas}
 
-Start with a factory, then add checks and compose it into larger shapes. Import these APIs from `package:acanthis/acanthis.dart`. Top-level factories are also available through the `Acanthis` facade.
+Every schema starts from a top-level factory imported from `package:acanthis/acanthis.dart` (also available through `Acanthis.*`). Chain checks and transforms fluently, then compose smaller schemas into larger shapes.
 
 ```dart
-final email = string().trim().email();
-final account = object({'email': email, 'tags': string().list()});
+// Primitives
+string();                           // String (also email(), url(), uuid(), isoDateTime()...)
+number(); integer(); doubleType();  // num, int, double
+boolean(); stringBool();            // bool
+date();                             // DateTime
+
+// Dart types
+enumeration(Role.values);           // Role
+uri(); duration(); bigInt(); bytes();
+
+// Structures & collections
+object({'name': string()});         // Map<String, Object?>
+record(string(), integer());        // Map<String, int>
+list(string()); set(string());      // List<String>, Set<String>
+tuple([string(), integer()]);       // List<Object?>
+tuple2(string(), integer());        // (String, int), up to tuple5()
+
+// Combinators & nominal types
+string().nullable();                // String?
+literal('active');                  // 'active'
+union<Object?>([string(), integer()]);
+discriminatedUnion('type', {...});
+template(['id_', integer()]);       // String
+lazy((parent) => parent.list());    // Recursive objects
+string().email().brand(Email._, name: 'Email');
+instance<User>(); classSchema<Map<String, Object?>, User>();
 ```
 
-## Types
+## Browse schemas
 
-| Schema | Parsed output | Reference |
-| --- | --- | --- |
-| <span id="string"></span><span id="string-formats"></span><span id="emails"></span>`string()` | `String` | [Strings](/schemas/strings) |
-| <span id="numeric-values"></span>`number()`, `integer()`, `doubleType()` | `num`, `int`, `double` | [Numbers](/schemas/numbers#numeric-values) |
-| <span id="booleans"></span>`boolean()` | `bool` | [Booleans](/schemas/numbers#booleans) |
-| <span id="dates"></span>`date()` | `DateTime` | [Dates](/schemas/numbers#dates) |
-| <span id="objects"></span><span id="extend"></span><span id="merge"></span><span id="pick"></span><span id="omit"></span><span id="partial"></span>`object({...})` | `Map<String, Object?>` | [Objects](/schemas/objects) |
-| `record(keys, values)` | `Map<K, V>` | [Records](/schemas/records) |
-| <span id="lists"></span>`list(element)` or `element.list()` | `List<T>` | [Lists](/schemas/collections#lists) |
-| <span id="tuples"></span><span id="variadic"></span>`tuple([...])` | Heterogeneous list | [Tuples](/schemas/collections#tuples) |
-| <span id="nullables"></span>`schema.nullable()` | `T?` | [Nullable values](/schemas/nullable) |
-| <span id="literals"></span>`literal(value)` | The declared literal type | [Literals](/schemas/unions#literals) |
-| <span id="union"></span>`union<T>([...])` | `T` | [Unions](/schemas/unions#union) |
-| <span id="variant"></span>`variant<T>(guard: ..., schema: ...)` | `T` | [Guarded branches](/schemas/unions#variant) |
-| <span id="template-literals"></span>`template([...])` | `String` | [Templates](/schemas/unions#template-literals) |
-| <span id="recursive-objects"></span>`lazy((parent) => ...)` | The bound child output | [Recursive objects](/schemas/objects#recursive-objects) |
-| <span id="instances"></span><span id="differences-to-object"></span><span id="cross-field-validation-with-refs"></span>`instance<T>()` | Existing `T` | [Instances](/schemas/instances) |
-| <span id="class-schemas"></span>`classSchema<I, T>()...build()` | Constructed `T` | [Classes](/schemas/instances#class-schemas) |
-| <span id="branding"></span>`schema.brand<B>(wrap, name: ...)` | Nominal branded `B` | [Branding](/branding) |
+<div class="doc-cards">
+  <a href="/schemas/strings.html">
+    <strong>Strings</strong>
+    <span>Length, regex, case, email, URL, UUID, ISO dates/times, IBAN, card, and HIBP checks.</span>
+  </a>
+  <a href="/schemas/numbers.html">
+    <strong>Numbers, booleans &amp; dates</strong>
+    <span>Numeric bounds, coercion, flexible <code>stringBool()</code>, and <code>DateTime</code> validation.</span>
+  </a>
+  <a href="/schemas/dart-types.html">
+    <strong>Dart types</strong>
+    <span>Typed <code>Enum</code>, <code>Uri</code>, <code>Duration</code>, <code>BigInt</code>, and <code>Uint8List</code> schemas.</span>
+  </a>
+  <a href="/schemas/objects.html">
+    <strong>Objects</strong>
+    <span>Optional fields, unknown keys, field aliases, sibling constraints, shape helpers, and recursion.</span>
+  </a>
+  <a href="/schemas/records.html">
+    <strong>Records</strong>
+    <span>Dynamic key/value maps with typed keys and values.</span>
+  </a>
+  <a href="/schemas/collections.html">
+    <strong>Lists, sets &amp; tuples</strong>
+    <span>Repeated items, strict or deduplicated sets, variadic tuples, and typed Dart Records.</span>
+  </a>
+  <a href="/schemas/nullable.html">
+    <strong>Nullable values</strong>
+    <span>Explicit nullability, modifier order, and presence rules.</span>
+  </a>
+  <a href="/schemas/unions.html">
+    <strong>Literals &amp; unions</strong>
+    <span>Exact values, auto-indexed unions, discriminated unions, guarded variants, and templates.</span>
+  </a>
+  <a href="/schemas/instances.html">
+    <strong>Instances &amp; classes</strong>
+    <span>Validate existing Dart objects or build typed class instances from maps.</span>
+  </a>
+  <a href="/branding.html">
+    <strong>Branding</strong>
+    <span>Wrap validated values in zero-cost Dart extension types.</span>
+  </a>
+</div>
 
-Objects do not infer Dart classes from field names. The child schemas define parsed values; `.brand()`, `.mapOutput()`, class schemas, and the optional [analyzer plugin](/analyzer-plugin) provide explicit mapping into domain types.
+Objects don't infer Dart classes automatically. When you want typed domain models out of an object schema, reach for `.brand()`, `.mapOutput()`, `classSchema()`, or the optional [Analyzer plugin](/analyzer-plugin) DTO assist.
+
+## Which one should I pick?
+
+- **`string().uri()` vs `uri()`:** `string().uri()` checks syntax and returns a `String`; `uri()` parses into a Dart `Uri` with `.https()`, `.host()`, and `.absolute()` checks.
+- **`string().dateTime()` vs `isoDateTime()` vs `date()`:** `string().dateTime()` delegates to Dart's `DateTime.tryParse` (returns `String`); `isoDateTime()` enforces strict calendar-valid ISO 8601 (returns `String`); `date()` returns a `DateTime`.
+- **`string().enumerated()` vs `enumeration()`:** `string().enumerated()` returns a `String`; `enumeration()` returns the typed Dart `Enum` value `T`.
+- **`boolean().coerce()` vs `stringBool()`:** `boolean().coerce()` accepts `0`/`1` and `'true'`/`'false'`; `stringBool()` also handles `'yes'`/`'no'`/`'on'`/`'off'` and custom word sets.
+- **`object()` vs `classSchema()` vs `.brand()` vs Analyzer DTOs:** Start with `object()` for maps; add `.brand()` for zero-cost nominal primitives (`Email`, `UserId`), `classSchema()` / `.mapOutput()` to construct your own Dart classes, or the [Analyzer plugin](/analyzer-plugin) to generate synced `extension type` DTOs with no `build_runner`.
 
 ## Composition
 
+Schemas are immutable. Adding a check or modifier always returns a new schema and leaves the original untouched:
+
 ```dart
 final name = string().min(2);
-final shortName = name.max(12);
-final names = name.list();
-final nullableName = name.nullable();
+final shortName = name.max(12);       // name is still unchanged
+final names = name.list();            // List<String>
+final uniqueNames = name.set();       // Set<String>
+final nullableName = name.nullable(); // String?
 final nameOrId = name.or<Object?>([integer()]);
 final nameAndAge = name.and([integer()]);
 ```
 
-Native fluent methods return new schemas. A check or transform added to `shortName` does not modify `name`. Modifier order matters: `.nullable().list()` permits null elements; `.list().nullable()` permits a null list.
+Modifier order matters: `.nullable().list()` allows null elements (`List<String?>`), while `.list().nullable()` allows the list itself to be null (`List<String>?`).
 
-## Operations
+## Go further
 
-| Task | API and guide |
-| --- | --- |
-| Parse input or check validity | [parse, tryParse, validate](/validation-results) |
-| <span id="default-values"></span>Change optional fields, defaults, or PATCH behavior | [Presence and defaults](/presence-and-defaults) |
-| <span id="refinements"></span><span id="refine"></span><span id="refineasync"></span>Add a predicate or several issues | [Custom validation](/schemas/refinements) |
-| <span id="pipes"></span><span id="type-coercion"></span><span id="coerce-and-unions"></span>Change values or output types | [Transforms, coercion, and pipes](/schemas/transformations) |
-| Compare parsed object fields | [Cross-field rules](/contextual-rules) |
-| Revalidate incremental edits | [Live validation](/live-validation) |
-| Attach descriptions | [Metadata](/metadata) |
-| Share schemas through typed keys | [Registries](/schema-registry) |
-| <span id="mocking-schemas"></span><span id="seeded-test-data"></span>Generate validated samples | [Mock data](/schemas/mocking) |
-| Export or import a JSON contract | [JSON Schema](/json-schema) and [OpenAPI](/open-api-schema) |
+- [Results, issues & severities](/validation-results): `parse`, `tryParse`, `validate`, warnings, and wire-ready errors.
+- [Presence and defaults](/presence-and-defaults): optional fields, nullability, defaults, and PATCH semantics.
+- [Custom validation](/schemas/refinements): `refine`, non-blocking `.warn()`, async checks, and validation groups.
+- [Transforms, coercion & pipes](/schemas/transformations): `.transform()`, `.pipe()`, `.mapOutput()`, and `.coerce()`.
+- [Cross-field rules & groups](/contextual-rules): `checkFields`, `AcanthisRule`, request context, and scoped groups.
+- [Live validation](/live-validation): incremental sync and async form sessions with debouncing.
+- [Registries](/schema-registry), [JSON Schema](/json-schema), [OpenAPI](/open-api-schema), [Mocking](/schemas/mocking), and [Metadata](/metadata).
 
 ## Custom schemas
 
-Extend `Schema<Input, Output>` when defining a new schema implementation. Implement raw-value `parse(Object?)` and outcome-returning `tryParse(Object?)`; `Schema` provides default `isAsync`, `parseAsync`, `tryParseAsync`, `validate`, `tryValidate`, `validateAsync`, and `tryValidateAsync` implementations. Capabilities such as checks, defaults, lists, and nullability are opt-in mixins. The factory alias `AcanthisType` is not a generic schema base.
-
-Most application schemas can be built from native types, `.brand()`, `.mapOutput()`, and `.pipe()`.
+Extend `Schema<Input, Output>` when you need a custom schema type. Implement `parse(Object?)` and `tryParse(Object?)`; `Schema` provides default `isAsync`, `parseAsync`, `tryParseAsync`, `validate`, `tryValidate`, `validateAsync`, and `tryValidateAsync` implementations. Mix in checks, defaults, lists, or nullability only where needed (`AcanthisType` is a factory alias, not a base class).

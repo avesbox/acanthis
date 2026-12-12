@@ -24,6 +24,10 @@ import 'boolean.dart';
 /// Handling of fields not declared in an object schema.
 enum AcanthisUnknownKeys { strip, preserve, reject }
 
+/// Wire naming convention used by [ObjectSchema.namingConvention] to register
+/// input aliases for declared fields.
+enum AcanthisNamingConvention { snakeCase, kebabCase, pascalCase, camelCase }
+
 /// A fixed shape with heterogeneous, named fields.
 /// Missing required fields fail even if their child schema accepts null.
 /// Unchanged typed input maps are reused, including their insertion order.
@@ -37,6 +41,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       additionalValueType = null,
       rules = const [],
       _dependencies = const [],
+      fieldAliases = const {},
+      siblingConstraints = const [],
       _bindingScope = null;
 
   ObjectSchema._(
@@ -50,9 +56,22 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     this.additionalValueType,
     this.rules = const [],
     this._dependencies = const [],
+    this.fieldAliases = const {},
+    this.siblingConstraints = const [],
   ]) : super(operations: operations, defaultValue: defaultValue) {
     for (final rule in rules) {
       _validateRulePaths(rule);
+    }
+    for (final constraint in siblingConstraints) {
+      for (final field in constraint.referencedFields) {
+        if (!fields.containsKey(field)) {
+          throw ArgumentError.value(
+            field,
+            'fields',
+            'Unknown sibling constraint field',
+          );
+        }
+      }
     }
   }
 
@@ -62,6 +81,28 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
   final bool isPatch;
   final List<AcanthisRule<dynamic>> rules;
   final List<AcanthisFieldDependency> _dependencies;
+
+  /// Ordered input aliases per canonical field name.
+  final Map<String, List<String>> fieldAliases;
+
+  /// Declarative sibling field presence constraints.
+  final List<AcanthisSiblingConstraint> siblingConstraints;
+
+  bool get hasAliases => fieldAliases.isNotEmpty;
+  bool get hasSiblingConstraints => siblingConstraints.isNotEmpty;
+
+  late final Map<String, String> _aliasToField = fieldAliases.isEmpty
+      ? const {}
+      : Map.unmodifiable({
+          for (final entry in fieldAliases.entries)
+            for (final alias in entry.value) alias: entry.key,
+        });
+
+  /// Resolve an input key (canonical or alias) to its canonical field name,
+  /// or `null` if it is not a declared field or alias.
+  String? resolveFieldKey(String key) =>
+      fields.containsKey(key) ? key : _aliasToField[key];
+
   @internal
   bool get hasCrossFieldDependencies => _dependencies.isNotEmpty;
   bool get hasCrossFieldRules => rules.isNotEmpty || _dependencies.isNotEmpty;
@@ -116,6 +157,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       additionalValueType,
       rules,
       _dependencies,
+      fieldAliases,
+      siblingConstraints,
     ),
   );
 
@@ -149,6 +192,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       additionalValueType,
       rules,
       _dependencies,
+      fieldAliases,
+      siblingConstraints,
     ),
   );
 
@@ -165,6 +210,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       policy == AcanthisUnknownKeys.preserve ? additionalValueType : null,
       rules,
       _dependencies,
+      fieldAliases,
+      siblingConstraints,
     ),
   );
 
@@ -189,6 +236,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         additionalValueType,
         rules,
         _dependencies,
+        fieldAliases,
+        siblingConstraints,
       ),
     );
   }
@@ -216,6 +265,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       additionalValueType,
       rules,
       _dependencies,
+      fieldAliases,
+      siblingConstraints,
     ),
   );
 
@@ -247,22 +298,35 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     });
   }
 
-  ObjectSchema _shape(Map<String, Schema<Object?, Object?>> shape) =>
-      copySchemaMetadata(
-        this,
-        ObjectSchema._(
-          Map.unmodifiable(shape),
-          Set.unmodifiable(optionalFields.where(shape.containsKey)),
-          unknownKeyPolicy,
-          isPatch,
-          operations,
-          defaultValue,
-          _bindingScope,
-          additionalValueType,
-          rules,
-          _dependencies,
-        ),
-      );
+  ObjectSchema _shape(Map<String, Schema<Object?, Object?>> shape) {
+    final retainedAliases = <String, List<String>>{};
+    for (final entry in fieldAliases.entries) {
+      if (!shape.containsKey(entry.key)) continue;
+      final kept = entry.value
+          .where((alias) => !shape.containsKey(alias))
+          .toList();
+      if (kept.isNotEmpty) {
+        retainedAliases[entry.key] = List<String>.unmodifiable(kept);
+      }
+    }
+    return copySchemaMetadata(
+      this,
+      ObjectSchema._(
+        Map.unmodifiable(shape),
+        Set.unmodifiable(optionalFields.where(shape.containsKey)),
+        unknownKeyPolicy,
+        isPatch,
+        operations,
+        defaultValue,
+        _bindingScope,
+        additionalValueType,
+        rules,
+        _dependencies,
+        retainedAliases.isEmpty ? const {} : Map.unmodifiable(retainedAliases),
+        siblingConstraints,
+      ),
+    );
+  }
 
   /// Preserves undeclared keys, optionally parsing their values with [type].
   /// Omitting [type] resets typed passthrough to unvalidated preservation.
@@ -280,8 +344,289 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
           type,
           rules,
           _dependencies,
+          fieldAliases,
+          siblingConstraints,
         ),
       );
+
+  /// Register an input [alias] for declared canonical [field].
+  ///
+  /// When parsing, the canonical field name takes precedence if present;
+  /// otherwise registered aliases are checked in order.
+  ObjectSchema alias(String field, String alias) => aliases({
+    field: [alias],
+  });
+
+  /// Register ordered input aliases for multiple declared fields.
+  ObjectSchema aliases(Map<String, Iterable<String>> mapping) {
+    final next = <String, List<String>>{
+      for (final entry in fieldAliases.entries)
+        entry.key: List<String>.of(entry.value),
+    };
+    final owners = <String, String>{..._aliasToField};
+    for (final entry in mapping.entries) {
+      final field = entry.key;
+      if (!fields.containsKey(field)) {
+        throw ArgumentError.value(field, 'mapping', 'Unknown field "$field"');
+      }
+      final list = next.putIfAbsent(field, () => <String>[]);
+      for (final rawAlias in entry.value) {
+        if (rawAlias.isEmpty) {
+          throw ArgumentError.value(
+            rawAlias,
+            'mapping',
+            'Alias must not be empty',
+          );
+        }
+        if (rawAlias == field || fields.containsKey(rawAlias)) {
+          throw ArgumentError.value(
+            rawAlias,
+            'mapping',
+            'Alias "$rawAlias" conflicts with declared field',
+          );
+        }
+        final existingOwner = owners[rawAlias];
+        if (existingOwner != null && existingOwner != field) {
+          throw ArgumentError.value(
+            rawAlias,
+            'mapping',
+            'Alias "$rawAlias" is already assigned to "$existingOwner"',
+          );
+        }
+        if (existingOwner == null) {
+          owners[rawAlias] = field;
+          list.add(rawAlias);
+        }
+      }
+      if (list.isEmpty) next.remove(field);
+    }
+    return copySchemaMetadata(
+      this,
+      ObjectSchema._(
+        fields,
+        optionalFields,
+        unknownKeyPolicy,
+        isPatch,
+        operations,
+        defaultValue,
+        _bindingScope,
+        additionalValueType,
+        rules,
+        _dependencies,
+        Map.unmodifiable({
+          for (final entry in next.entries)
+            entry.key: List<String>.unmodifiable(entry.value),
+        }),
+        siblingConstraints,
+      ),
+    );
+  }
+
+  /// Automatically register input aliases for all fields using [convention]
+  /// (e.g. `snakeCase` accepts `first_name` for canonical field `firstName`).
+  ObjectSchema namingConvention(AcanthisNamingConvention convention) {
+    final mapping = <String, List<String>>{};
+    for (final field in fields.keys) {
+      final converted = _convertNamingConvention(field, convention);
+      if (converted != field &&
+          !fields.containsKey(converted) &&
+          !_aliasToField.containsKey(converted)) {
+        mapping[field] = [converted];
+      }
+    }
+    return mapping.isEmpty ? this : aliases(mapping);
+  }
+
+  ObjectSchema _withSiblingConstraint(AcanthisSiblingConstraint constraint) =>
+      copySchemaMetadata(
+        this,
+        ObjectSchema._(
+          fields,
+          optionalFields,
+          unknownKeyPolicy,
+          isPatch,
+          operations,
+          defaultValue,
+          _bindingScope,
+          additionalValueType,
+          rules,
+          _dependencies,
+          fieldAliases,
+          List.unmodifiable([...siblingConstraints, constraint]),
+        ),
+      );
+
+  /// Require at least one of [fields] to be present.
+  ObjectSchema atLeastOneOf(
+    Iterable<String> fields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final names = fields.toSet().toList(growable: false);
+    if (names.length < 2) {
+      throw ArgumentError.value(
+        fields,
+        'fields',
+        'atLeastOneOf requires at least two distinct fields',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.atLeastOneOf,
+        fields: names,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
+
+  /// Allow at most one of [fields] to be present.
+  ObjectSchema mutuallyExclusive(
+    Iterable<String> fields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final names = fields.toSet().toList(growable: false);
+    if (names.length < 2) {
+      throw ArgumentError.value(
+        fields,
+        'fields',
+        'mutuallyExclusive requires at least two distinct fields',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.mutuallyExclusive,
+        fields: names,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
+
+  /// Require exactly one of [fields] to be present (XOR).
+  ObjectSchema exactlyOneOf(
+    Iterable<String> fields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final names = fields.toSet().toList(growable: false);
+    if (names.length < 2) {
+      throw ArgumentError.value(
+        fields,
+        'fields',
+        'exactlyOneOf requires at least two distinct fields',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.exactlyOneOf,
+        fields: names,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
+
+  /// Require either all of [fields] to be present or none of them.
+  ObjectSchema requiredTogether(
+    Iterable<String> fields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final names = fields.toSet().toList(growable: false);
+    if (names.length < 2) {
+      throw ArgumentError.value(
+        fields,
+        'fields',
+        'requiredTogether requires at least two distinct fields',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.requiredTogether,
+        fields: names,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
+
+  /// When [field] is present, require all of [requiredFields] to be present.
+  ObjectSchema requiredWith(
+    String field,
+    Iterable<String> requiredFields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final targets = requiredFields.toSet().toList(growable: false);
+    if (targets.isEmpty || targets.contains(field)) {
+      throw ArgumentError.value(
+        requiredFields,
+        'requiredFields',
+        'requiredWith requires at least one distinct target field',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.requiredWith,
+        triggerField: field,
+        fields: targets,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
+
+  /// When [field] is present, forbid any of [prohibitedFields] from being present.
+  ObjectSchema prohibitedWith(
+    String field,
+    Iterable<String> prohibitedFields, {
+    String? code,
+    String? error,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) {
+    final targets = prohibitedFields.toSet().toList(growable: false);
+    if (targets.isEmpty || targets.contains(field)) {
+      throw ArgumentError.value(
+        prohibitedFields,
+        'prohibitedFields',
+        'prohibitedWith requires at least one distinct target field',
+      );
+    }
+    return _withSiblingConstraint(
+      AcanthisSiblingConstraint(
+        kind: AcanthisSiblingConstraintKind.prohibitedWith,
+        triggerField: field,
+        fields: targets,
+        code: code,
+        error: error,
+        severity: severity,
+        groups: groups,
+      ),
+    );
+  }
 
   ObjectSchema minProperties(int count) => withCheck(MinPropertiesCheck(count));
   ObjectSchema maxProperties(int count) => withCheck(MaxPropertiesCheck(count));
@@ -307,6 +652,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         additionalValueType,
         List.unmodifiable([...rules, rule]),
         _dependencies,
+        fieldAliases,
+        siblingConstraints,
       ),
     );
   }
@@ -319,11 +666,14 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     required bool Function(AcanthisRuleInputs) check,
     bool allowMissing = false,
     bool Function(AcanthisRuleInputs)? when,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) {
     final target = AcanthisPath.from(at);
     final issue = AcanthisIssue(
       path: target.segments,
       code: name,
+      severity: severity,
       defaultCatalog: error == null
           ? null
           : AcanthisMessageCatalog({name: (_) => error}),
@@ -335,6 +685,7 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         outputs: [target],
         allowMissing: allowMissing,
         when: when == null ? null : (values, _) => when(values),
+        groups: groups,
         check: (values, _) => check(values) ? const [] : [issue],
       ),
     );
@@ -348,11 +699,14 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     required Future<bool> Function(AcanthisRuleInputs) check,
     bool allowMissing = false,
     bool Function(AcanthisRuleInputs)? when,
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) {
     final target = AcanthisPath.from(at);
     final issue = AcanthisIssue(
       path: target.segments,
       code: name,
+      severity: severity,
       defaultCatalog: error == null
           ? null
           : AcanthisMessageCatalog({name: (_) => error}),
@@ -364,6 +718,7 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         outputs: [target],
         allowMissing: allowMissing,
         when: when == null ? null : (values, _) => when(values),
+        groups: groups,
         check: (values, _) async => await check(values) ? const [] : [issue],
       ),
     );
@@ -389,6 +744,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         ..._dependencies,
         AcanthisFieldDependency(dependent, dependendsOn, dependency),
       ]),
+      fieldAliases,
+      siblingConstraints,
     ),
   );
 
@@ -470,6 +827,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
 
   bool _acceptsPrimitives(Map<Object?, Object?> raw) {
     if (hasCrossFieldRules ||
+        hasAliases ||
+        hasSiblingConstraints ||
         !_requiredPrimitives ||
         (additionalValueType != null && raw.length != _keys.length) ||
         (unknownKeyPolicy == AcanthisUnknownKeys.reject &&
@@ -510,6 +869,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
   @override
   bool get canFast =>
       !hasCrossFieldRules &&
+      !hasAliases &&
+      !hasSiblingConstraints &&
       !hasOperations &&
       !isPatch &&
       optionalFields.isEmpty;
@@ -521,6 +882,8 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
 
   Map<String, Object?>? _fastChildren(Object? input) {
     if (hasCrossFieldRules ||
+        hasAliases ||
+        hasSiblingConstraints ||
         isPatch ||
         optionalFields.isNotEmpty ||
         input is! Map<String, Object?> ||
@@ -660,6 +1023,37 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     true,
   );
 
+  ({bool present, Object? value}) _readInputField(
+    Map<Object?, Object?> raw,
+    String name,
+  ) {
+    if (raw.containsKey(name)) return (present: true, value: raw[name]);
+    if (hasAliases) {
+      final aliases = fieldAliases[name];
+      if (aliases != null) {
+        for (final alias in aliases) {
+          if (raw.containsKey(alias)) {
+            return (present: true, value: raw[alias]);
+          }
+        }
+      }
+    }
+    return (present: false, value: null);
+  }
+
+  bool _rawHasField(Map<Object?, Object?> raw, String name) {
+    if (raw.containsKey(name)) return true;
+    if (hasAliases) {
+      final aliases = fieldAliases[name];
+      if (aliases != null) {
+        for (final alias in aliases) {
+          if (raw.containsKey(alias)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   AcanthisOutcome<Map<String, Object?>> _parseChildrenOrdinary(
     Object? input,
     bool collect, [
@@ -679,16 +1073,23 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       scope.throwIfCancelled();
       final name = _keys[i];
       final child = _children[i];
-      final value = raw[name];
-      if (evaluation == null && _matches(_kinds[i], value)) {
+      final bool present;
+      final Object? value;
+      if (!hasAliases) {
+        value = raw[name];
+        present = value != null || raw.containsKey(name);
+      } else {
+        final found = _readInputField(raw, name);
+        present = found.present;
+        value = found.value;
+      }
+      if (evaluation == null && present && _matches(_kinds[i], value)) {
         run.output[name] = value;
         continue;
       }
-      if (value == null &&
-          !raw.containsKey(name) &&
-          _skipMissing(name, child, run)) {
+      if (!present && _skipMissing(name, child, run)) {
         evaluation?.settleMissing(name);
-        if (stop && run.sink.isNotEmpty) return run.finish(complete: false);
+        if (stop && run.sink.hasErrors) return run.finish(complete: false);
         continue;
       }
       final result =
@@ -727,16 +1128,23 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       scope.throwIfCancelled();
       final name = _keys[i];
       final child = _children[i];
-      final value = raw[name];
-      if (evaluation == null && _matches(_kinds[i], value)) {
+      final bool present;
+      final Object? value;
+      if (!hasAliases) {
+        value = raw[name];
+        present = value != null || raw.containsKey(name);
+      } else {
+        final found = _readInputField(raw, name);
+        present = found.present;
+        value = found.value;
+      }
+      if (evaluation == null && present && _matches(_kinds[i], value)) {
         run.output[name] = value;
         continue;
       }
-      if (value == null &&
-          !raw.containsKey(name) &&
-          _skipMissing(name, child, run)) {
+      if (!present && _skipMissing(name, child, run)) {
         evaluation?.settleMissing(name);
-        if (stop && run.sink.isNotEmpty) return run.finish(complete: false);
+        if (stop && run.sink.hasErrors) return run.finish(complete: false);
         continue;
       }
       final result =
@@ -763,7 +1171,10 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     if (unknownKeyPolicy != AcanthisUnknownKeys.strip) {
       for (final entry in raw.entries) {
         final name = entry.key as String;
-        if (fields.containsKey(name)) continue;
+        if (fields.containsKey(name) ||
+            (hasAliases && _aliasToField.containsKey(name))) {
+          continue;
+        }
         if (unknownKeyPolicy == AcanthisUnknownKeys.preserve) {
           final child = resolvedAdditionalValueType;
           if (child == null) {
@@ -799,7 +1210,10 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
       for (final entry in raw.entries) {
         scope.throwIfCancelled();
         final name = entry.key as String;
-        if (fields.containsKey(name)) continue;
+        if (fields.containsKey(name) ||
+            (hasAliases && _aliasToField.containsKey(name))) {
+          continue;
+        }
         if (unknownKeyPolicy == AcanthisUnknownKeys.reject) {
           run.sink.addIssue('unknownKey', path: [name]);
           if (stop) return run.finish(complete: false);
@@ -813,8 +1227,17 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         }
       }
     }
+    if (hasSiblingConstraints) {
+      bool isPresent(String field) =>
+          run.output.containsKey(field) || _rawHasField(raw, field);
+      for (final constraint in siblingConstraints) {
+        scope.throwIfCancelled();
+        run.sink.addAll(constraint.evaluate(isPresent));
+        if (stop && run.sink.hasErrors) return run.finish();
+      }
+    }
     if (!hasCrossFieldRules) {
-      return run.finish(reuseInput: hasOperations ? null : raw);
+      return run.finish(reuseInput: hasOperations || hasAliases ? null : raw);
     }
     final childIssues = run.sink.issues;
     for (final rule in rules) {
@@ -826,7 +1249,7 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         if (evaluation != null) evaluation.rules[rule.id] = issues;
       }
       run.sink.addAll(issues);
-      if (stop && run.sink.isNotEmpty) return run.finish();
+      if (stop && run.sink.hasErrors) return run.finish();
     }
     return _finishDependencies(raw, run, collect);
   }
@@ -838,12 +1261,21 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     ObjectEvaluation? evaluation,
   ]) {
     final scope = AcanthisValidationScope.current;
-    if (!hasCrossFieldRules) {
-      return run.finish(reuseInput: hasOperations ? null : raw);
-    }
-    final childIssues = run.sink.issues;
     final stop =
         !collect || scope.objectPolicy == AcanthisCollectionPolicy.first;
+    if (hasSiblingConstraints) {
+      bool isPresent(String field) =>
+          run.output.containsKey(field) || _rawHasField(raw, field);
+      for (final constraint in siblingConstraints) {
+        scope.throwIfCancelled();
+        run.sink.addAll(constraint.evaluate(isPresent));
+        if (stop && run.sink.hasErrors) return run.finish();
+      }
+    }
+    if (!hasCrossFieldRules) {
+      return run.finish(reuseInput: hasOperations || hasAliases ? null : raw);
+    }
+    final childIssues = run.sink.issues;
     for (final rule in rules) {
       scope.throwIfCancelled();
       var issues = evaluation?.rules[rule.id];
@@ -853,7 +1285,7 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
         if (evaluation != null) evaluation.rules[rule.id] = issues;
       }
       run.sink.addAll(issues);
-      if (stop && run.sink.isNotEmpty) return run.finish();
+      if (stop && run.sink.hasErrors) return run.finish();
     }
     return _finishDependencies(raw, run, collect);
   }
@@ -869,10 +1301,10 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     for (final dependency in _dependencies) {
       scope.throwIfCancelled();
       run.sink.addAll(dependency.evaluate(raw));
-      if (stop && run.sink.isNotEmpty) break;
+      if (stop && run.sink.hasErrors) break;
     }
     scope.throwIfCancelled();
-    return run.finish(reuseInput: hasOperations ? null : raw);
+    return run.finish(reuseInput: hasOperations || hasAliases ? null : raw);
   }
 
   AcanthisOutcome<Map<String, Object?>> _invalidInput() {
@@ -883,6 +1315,31 @@ final class ObjectSchema extends MapSchemaBase<String, Object?, ObjectSchema>
     );
     return run.finish(complete: false);
   }
+}
+
+final _wordBoundary = RegExp(
+  r'(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[_\-\s]+',
+);
+
+String _convertNamingConvention(
+  String name,
+  AcanthisNamingConvention convention,
+) {
+  final parts = name
+      .split(_wordBoundary)
+      .where((part) => part.isNotEmpty)
+      .map((part) => part.toLowerCase())
+      .toList(growable: false);
+  if (parts.isEmpty) return name;
+  return switch (convention) {
+    AcanthisNamingConvention.snakeCase => parts.join('_'),
+    AcanthisNamingConvention.kebabCase => parts.join('-'),
+    AcanthisNamingConvention.pascalCase =>
+      parts.map((p) => p[0].toUpperCase() + p.substring(1)).join(),
+    AcanthisNamingConvention.camelCase =>
+      parts.first +
+          parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join(),
+  };
 }
 
 ObjectSchema object(Map<String, Schema<Object?, Object?>> fields) =>

@@ -81,7 +81,19 @@ abstract final class AcanthisIssueCodes {
   static const String templateLiteral = 'templateLiteral';
   static const String tuple = 'tuple';
   static const String union = 'union';
+  static const String invalidDiscriminator = 'invalidDiscriminator';
   static const String variantGuard = 'variantGuard';
+  static const String uriScheme = 'uriScheme';
+  static const String uriHost = 'uriHost';
+  static const String uriAbsolute = 'uriAbsolute';
+  static const String uriRelative = 'uriRelative';
+  static const String duration = 'duration';
+  static const String atLeastOneOf = 'atLeastOneOf';
+  static const String mutuallyExclusive = 'mutuallyExclusive';
+  static const String exactlyOneOf = 'exactlyOneOf';
+  static const String requiredTogether = 'requiredTogether';
+  static const String requiredWith = 'requiredWith';
+  static const String prohibitedWith = 'prohibitedWith';
   static const String transform = 'transform';
   static const String custom = 'custom';
   static const String refineWithRefs = 'refineWithRefs';
@@ -173,7 +185,19 @@ abstract final class AcanthisIssueCodes {
     templateLiteral,
     tuple,
     union,
+    invalidDiscriminator,
     variantGuard,
+    uriScheme,
+    uriHost,
+    uriAbsolute,
+    uriRelative,
+    duration,
+    atLeastOneOf,
+    mutuallyExclusive,
+    exactlyOneOf,
+    requiredTogether,
+    requiredWith,
+    prohibitedWith,
     transform,
     custom,
     refineWithRefs,

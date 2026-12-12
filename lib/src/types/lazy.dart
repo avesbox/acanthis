@@ -3,6 +3,7 @@ import '../common/validation_scope.dart';
 
 import 'package:meta/meta.dart';
 
+import '../common/issue.dart' show AcanthisIssueSeverity;
 import '../common/operations.dart';
 import '../common/results.dart';
 import '../common/schema.dart';
@@ -72,8 +73,29 @@ final class LazyEntry<O> extends Schema<Object?, O>
     required bool Function(O) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
-    PredicateCheck<O>.refinement(onCheck: onCheck, error: error, name: name),
+    PredicateCheck<O>.refinement(
+      onCheck: onCheck,
+      error: error,
+      name: name,
+      severity: severity,
+      groups: groups,
+    ),
+  );
+  @override
+  LazyEntry<O> warn({
+    required bool Function(O) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
   LazyEntry<O> refineAsync(AsyncCheck<O> check) => copySchemaMetadata(
     this,

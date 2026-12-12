@@ -91,14 +91,23 @@ final class AcanthisTuple
     List<Object?> output,
     List<AcanthisIssue> issues,
     bool recovery,
-  ) => issues.isEmpty
-      ? AcanthisValid(output)
-      : recovery
-      ? AcanthisInvalid(issues, value: output)
-      : AcanthisInvalid<List<Object?>>.withoutValue(
-          issues,
-          partialValue: output,
-        );
+  ) {
+    final hasErrors = issues.any(
+      (issue) => issue.severity == AcanthisIssueSeverity.error,
+    );
+    if (!hasErrors) {
+      return issues.isEmpty
+          ? AcanthisValid(output)
+          : AcanthisValid.withIssues(output, issues);
+    }
+    return recovery
+        ? AcanthisInvalid(issues, value: output)
+        : AcanthisInvalid<List<Object?>>.withoutValue(
+            issues,
+            partialValue: output,
+          );
+  }
+
   @override
   AcanthisOutcome<List<Object?>> parseValue(Object? input, bool collect) {
     final failure = _shape(input);
@@ -121,7 +130,7 @@ final class AcanthisTuple
       } else {
         output.add(result.value);
       }
-      if (!collect && issues.isNotEmpty) {
+      if (!collect && !result.isValid) {
         return AcanthisInvalid<List<Object?>>.withoutValue(issues);
       }
     }
@@ -157,7 +166,7 @@ final class AcanthisTuple
       } else {
         output.add(result.value);
       }
-      if (!collect && issues.isNotEmpty) {
+      if (!collect && !result.isValid) {
         return AcanthisInvalid<List<Object?>>.withoutValue(issues);
       }
     }

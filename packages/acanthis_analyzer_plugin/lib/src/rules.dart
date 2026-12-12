@@ -147,8 +147,9 @@ class SchemaVisitor extends SimpleAstVisitor<void> {
     if (positional.length != 1) return null;
     final literal = unwrap(positional.single);
     if (literal is! SetOrMapLiteral || !literal.isMap) return null;
-    final fields = inspectInput(call.target!)?.fields;
-    if (fields == null) return null;
+    final shape = inspectInput(call.target!);
+    if (shape == null || shape.hasAliases || shape.fields == null) return null;
+    final fields = shape.fields!;
     final missing = <SetOrMapLiteral, List<Field>>{};
     void collect(SetOrMapLiteral literal, List<Field> fields) {
       final entries = <String, Expression>{};
@@ -169,7 +170,9 @@ class SchemaVisitor extends SimpleAstVisitor<void> {
       if (absent.isNotEmpty) missing[literal] = absent;
       for (final field in fields) {
         final value = entries[field.fieldName];
-        if (value == null || field.objectFields == null) continue;
+        if (value == null || field.objectFields == null || field.hasAliases) {
+          continue;
+        }
         final nested = unwrap(value);
         if (nested is SetOrMapLiteral && nested.isMap) {
           collect(nested, field.objectFields!);

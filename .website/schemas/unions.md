@@ -37,7 +37,52 @@ final value = string().or<Object?>([number(), boolean()]);
 print(value.parse(true)); // true
 ```
 
-Failed union diagnostics retain branch issues. Branch order matters when coercion or transformations overlap.
+Failed union diagnostics retain branch issues (see [results and issues](/validation-results#structured-diagnostics)). Branch order matters when coercion or transformations overlap.
+
+Even on a plain `union()`, Acanthis looks for a shared literal/enum key or disjoint Dart types across branches and builds a direct lookup table automatically, so large unions stay fast without extra syntax.
+
+## Discriminated unions {#discriminated-union}
+
+When every branch is an object tagged with the same key (like `'status'` or `'type'`), `discriminatedUnion()` jumps straight to the matching branch instead of testing each option in order:
+
+```dart
+final result = discriminatedUnion<Map<String, Object?>>('status', {
+  'success': object({
+    'status': literal('success'),
+    'data': string(),
+  }),
+  'error': object({
+    'status': literal('error'),
+    'message': string().notEmpty(),
+  }),
+});
+
+result.parse({'status': 'success', 'data': 'Loaded'});
+```
+
+Because Acanthis knows which branch you meant, errors stay focused:
+
+- Missing or unknown tag → a single `invalidDiscriminator` issue at `['status']` listing the expected values.
+- Valid tag, bad field → only that branch's field errors, never noise from the other branches.
+
+### Nested or computed tags (`discriminatedUnionBy()`)
+
+If the tag isn't a top-level property (for example, a version number tucked inside `meta`), pass a custom extractor:
+
+```dart
+final payload = discriminatedUnionBy<Map<String, Object?>>(
+  (input) => input is Map && input['meta'] is Map
+      ? (input['meta'] as Map)['version']
+      : null,
+  {
+    1: object({'meta': object({'version': literal(1)}), 'name': string()}),
+    2: object({'meta': object({'version': literal(2)}), 'fullName': string()}),
+  },
+  name: 'version',
+);
+
+payload.parse({'meta': {'version': 2}, 'fullName': 'Ada Lovelace'});
+```
 
 ## `variant()`
 
@@ -65,7 +110,7 @@ print(shape.validate({'type': 'circle', 'radius': 10})); // true
 
 Matching variants are tried in order. If a matching variant fails, later matching variants can still succeed. When variants and plain branches are mixed, matching variants run before the plain alternatives, regardless of where plain branches appear in the list.
 
-Keep guards pure and cheap, and name variants for branch diagnostics. Guard callbacks are application code; strict export rejects guarded unions.
+Keep guards pure and cheap, and name variants for branch diagnostics. Guard callbacks are application code; strict export rejects guarded unions (see [export compatibility](/export-compatibility)). Prefer [`discriminatedUnion()`](#discriminated-union) when dispatching on a single property tag.
 
 ## Template literals
 

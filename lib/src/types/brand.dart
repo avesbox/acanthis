@@ -125,7 +125,9 @@ final class AcanthisBrand<U, B>
     try {
       final wrapped = wrapFn(source.value);
       scope.throwIfCancelled();
-      return AcanthisValid(wrapped);
+      return source.issues.isEmpty
+          ? AcanthisValid(wrapped)
+          : AcanthisValid.withIssues(wrapped, source.issues);
     } on FormatException {
       return AcanthisInvalid<B>.withoutValue([
         AcanthisIssue(path: const [], code: 'transform'),

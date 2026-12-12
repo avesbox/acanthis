@@ -58,7 +58,7 @@ final class SchemaOperations<T> {
         case _CheckStep<T>(:final operation):
           operation.evaluate(value, context);
         case _TransformStep<T>(:final operation):
-          if (sink.isNotEmpty) return _finish(value, sink);
+          if (sink.hasErrors) return _finish(value, sink);
           value = operation.apply(value);
         case _FieldStep<T>(
           :final getter,
@@ -80,7 +80,7 @@ final class SchemaOperations<T> {
           throw StateError('Async step in synchronous execution');
       }
       scope.throwIfCancelled();
-      if (sink.isNotEmpty &&
+      if (sink.hasErrors &&
           (step is _FieldStep<T>
               ? !collectFields ||
                     scope.objectPolicy == AcanthisCollectionPolicy.first
@@ -116,10 +116,10 @@ final class SchemaOperations<T> {
         case _AsyncCheckStep<T>(:final operation):
           await operation.evaluate(value, context);
         case _TransformStep<T>(:final operation):
-          if (sink.isNotEmpty) return _finish(value, sink);
+          if (sink.hasErrors) return _finish(value, sink);
           value = operation.apply(value);
         case _AsyncTransformStep<T>(:final operation):
-          if (sink.isNotEmpty) return _finish(value, sink);
+          if (sink.hasErrors) return _finish(value, sink);
           value = await operation.apply(value);
         case _FieldStep<T>(
           :final getter,
@@ -146,7 +146,7 @@ final class SchemaOperations<T> {
           }
       }
       scope.throwIfCancelled();
-      if (sink.isNotEmpty &&
+      if (sink.hasErrors &&
           (step is _FieldStep<T>
               ? !collectFields ||
                     scope.objectPolicy == AcanthisCollectionPolicy.first
@@ -157,8 +157,10 @@ final class SchemaOperations<T> {
     return _finish(value, sink);
   }
 
-  AcanthisOutcome<T> _finish(T value, IssueSink sink) => sink.isEmpty
-      ? AcanthisValid(value)
+  AcanthisOutcome<T> _finish(T value, IssueSink sink) => !sink.hasErrors
+      ? (sink.isEmpty
+            ? AcanthisValid(value)
+            : AcanthisValid.withIssues(value, sink.takeIssues()))
       : AcanthisInvalid(sink.takeIssues(), value: value);
 }
 

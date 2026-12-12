@@ -4,7 +4,7 @@ description: Validate related parsed fields, supply request context, and cancel 
 
 # Cross-field rules
 
-Use a field rule when a constraint depends on more than one object field. Rules read parsed values and can report an issue even when an unrelated field fails.
+Use a field rule when a constraint depends on more than one object field. Rules read parsed values and can report an issue even when an unrelated field fails. For common presence combinations (`atLeastOneOf`, `mutuallyExclusive`, `exactlyOneOf`, `requiredTogether`, `requiredWith`, `prohibitedWith`), see [object sibling constraints](/schemas/objects#sibling-constraints).
 
 ## `checkFields()` {#compare-parsed-fields}
 
@@ -30,9 +30,9 @@ print(result.issues.map((issue) => issue.jsonPointer).toList());
 // [/email, /confirmation]
 ```
 
-The first argument declares inputs. `at` declares the issue path, `name` is the unique rule ID and issue code, and `error` is fallback text. `checkFieldsAsync()` accepts an async predicate with the same scheduling and prerequisite rules.
+The first argument declares inputs. `at` declares the issue path, `name` is the unique rule ID and issue code, and `error` is fallback text. Optional `severity:` (`AcanthisIssueSeverity`) and `groups:` (`Set<String>`) control blocking behavior and scoped activation. `checkFieldsAsync()` accepts an async predicate with the same scheduling and prerequisite rules.
 
-Rules see child defaults and transformations. Invalid prerequisites skip a rule; recovery values are not valid inputs. Missing prerequisites also skip it unless `allowMissing: true`. Rules run in declaration order, and one rule's issues do not prevent another rule from running. Whole-object operations run only after children and rules succeed.
+Rules see child defaults and transformations. Only `error`-severity issues block rule prerequisites; non-blocking warnings do not skip rules. Invalid prerequisites skip a rule; recovery values are not valid inputs. Missing prerequisites also skip it unless `allowMissing: true`. Rules run in declaration order, and one rule's issues do not prevent another rule from running. Whole-object operations run only after children and rules succeed.
 
 ## Paths and field state
 
@@ -91,6 +91,39 @@ print(result.isValid); // true
 The rule ID controls scheduling; returned issue codes control messages. Use `AcanthisRule<Services>.async(...)` for an async check, then call an async parsing method. Scopes carry context through nested schemas and awaits, with concurrent scopes isolated. Nested checks can use `context.contextAs<Services>()`.
 
 Supply the expected context type. Keep context and callbacks deterministic and treat their input as immutable so [live validation](/live-validation) can reuse results safely. Callback exceptions propagate.
+
+## Validation groups {#validation-groups}
+
+Instead of maintaining separate schemas for create, update, or publish flows, tag individual checks or rules with `groups:` and choose which groups are active when you parse:
+
+```dart
+final user = object({
+  'id': string(),
+  'email': string().email(),
+  'password': string().refine(
+    onCheck: (v) => v.length >= 8,
+    name: 'app.create_password',
+    groups: {'create'},
+  ),
+}).optionals(['id', 'password']).checkFields(
+  ['id'],
+  at: 'id',
+  name: 'app.id_required_on_update',
+  allowMissing: true,
+  groups: {'update'},
+  check: (fields) => fields.state('id').status == AcanthisFieldStatus.valid,
+);
+
+// No active groups: only ungrouped checks run.
+user.validate({'email': 'ada@example.com'}); // => true
+
+// Activate 'create': password length is enforced.
+final onCreate = const AcanthisValidationScope(groups: {'create'})
+    .run(() => user.tryParse({'email': 'ada@example.com', 'password': '123'}));
+onCreate.isValid; // => false
+```
+
+Pass `groups: {'*'}` to activate every group, or switch groups dynamically on a live form with `session.updateGroups(...)` (see [live validation](/live-validation)).
 
 ## Collection policies
 

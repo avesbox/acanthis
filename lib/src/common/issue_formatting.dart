@@ -40,4 +40,15 @@ extension AcanthisIssueFormatting on Iterable<AcanthisIssue> {
 
   String formatJson({AcanthisMessageCatalog? catalog}) =>
       jsonEncode([for (final issue in this) issue.toJson(catalog: catalog)]);
+
+  List<AcanthisIssue> get errors => bySeverity(AcanthisIssueSeverity.error);
+
+  List<AcanthisIssue> get warnings => bySeverity(AcanthisIssueSeverity.warning);
+
+  List<AcanthisIssue> get infos => bySeverity(AcanthisIssueSeverity.info);
+
+  List<AcanthisIssue> bySeverity(AcanthisIssueSeverity severity) => [
+    for (final issue in this)
+      if (issue.severity == severity) issue,
+  ];
 }

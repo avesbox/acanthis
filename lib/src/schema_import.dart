@@ -353,6 +353,7 @@ final class _Compiler {
     'allOf',
     'anyOf',
     'not',
+    'discriminator',
   };
 
   // References may form cycles only across an object/array descent. Audit the

@@ -174,14 +174,17 @@ class _SessionState {
       rules.clear();
       return;
     }
-    fields.removeWhere(
-      (key, _) => dirty.any((path) => path.segments.first == key),
-    );
+    final dirtyRoots = <Object>{
+      for (final path in dirty) ...[
+        path.segments.first,
+        if (path.segments.first is String && schema.hasAliases)
+          ?schema.resolveFieldKey(path.segments.first as String),
+      ],
+    };
+    fields.removeWhere((key, _) => dirtyRoots.contains(key));
     for (final rule in schema.rules) {
-      if (dirty.any(
-        (changed) => rule.inputs.any(
-          (input) => input.segments.first == changed.segments.first,
-        ),
+      if (rule.inputs.any(
+        (input) => dirtyRoots.contains(input.segments.first),
       )) {
         rules.remove(rule.id);
       }
@@ -198,9 +201,7 @@ class _SessionState {
     Map<String, AcanthisOutcome<dynamic>> fieldCache,
     Map<String, List<AcanthisIssue>> ruleCache,
   ) {
-    final after = outcome is AcanthisInvalid<Map<String, Object?>>
-        ? outcome.issues
-        : <AcanthisIssue>[];
+    final after = outcome.issues;
     final parsed = outcome.isValid ? _freeze(outcome.value) : null;
     final current = revision == this.revision;
     final delta = _delta(
@@ -276,6 +277,20 @@ class AcanthisLiveSession {
     }
     _state.scope.throwIfCancelled();
     _state.scope = _withContext(_state.scope, context);
+    _state.contextChanged = true;
+    _state.revision++;
+    return _validate();
+  }
+
+  /// Updating active rule groups invalidates cached fields and rules.
+  AcanthisValidationDelta updateGroups(Set<String>? groups) {
+    if (_validating) {
+      throw StateError('Cannot edit during synchronous validation');
+    }
+    _state.scope.throwIfCancelled();
+    _state.scope = groups == null
+        ? _state.scope.copyWith(clearGroups: true)
+        : _state.scope.copyWith(groups: groups);
     _state.contextChanged = true;
     _state.revision++;
     return _validate();
@@ -371,6 +386,17 @@ class AcanthisAsyncLiveSession {
     return _validate();
   }
 
+  Future<AcanthisValidationDelta> updateGroups(Set<String>? groups) {
+    if (_disposed) throw StateError('Session is disposed');
+    _state.scope.throwIfCancelled();
+    _state.scope = groups == null
+        ? _state.scope.copyWith(clearGroups: true)
+        : _state.scope.copyWith(groups: groups);
+    _state.contextChanged = true;
+    _state.revision++;
+    return _validate();
+  }
+
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -400,6 +426,7 @@ class AcanthisAsyncLiveSession {
       fieldPolicy: _state.scope.fieldPolicy,
       objectPolicy: _state.scope.objectPolicy,
       cancellation: signal,
+      groups: _state.scope.groups,
     );
     final evaluation = ObjectEvaluation(
       fields,
@@ -458,12 +485,7 @@ class AcanthisAsyncLiveSession {
 AcanthisValidationScope _withContext(
   AcanthisValidationScope scope,
   Object? context,
-) => AcanthisValidationScope(
-  context: context,
-  fieldPolicy: scope.fieldPolicy,
-  objectPolicy: scope.objectPolicy,
-  cancellation: scope.cancellation,
-);
+) => scope.copyWith(context: context);
 
 extension AcanthisLiveMaps on ObjectSchema {
   AcanthisLiveSession watch(

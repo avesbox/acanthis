@@ -64,7 +64,43 @@ final class AcanthisMessageCatalog {
     'duplicateKey': (_) => 'Multiple entries produce the same key',
     'dependency': (_) => 'Field dependency is not satisfied',
     'union': (_) => 'Value does not match any union entry',
+    'invalidDiscriminator': (p) {
+      final expected = p['expected'];
+      return expected is List
+          ? 'Invalid discriminator value; expected one of: ${expected.join(', ')}'
+          : 'Invalid discriminator value';
+    },
     'variantGuard': (_) => 'Variant guard did not match',
+    'uriScheme': (p) {
+      final schemes = p['schemes'];
+      return schemes is List
+          ? 'URI scheme must be one of: ${schemes.join(', ')}'
+          : 'Invalid URI scheme';
+    },
+    'uriHost': (p) => p['host'] is String
+        ? 'URI host must be ${p['host']}'
+        : 'URI must have a non-empty host',
+    'uriAbsolute': (_) => 'URI must be absolute',
+    'uriRelative': (_) => 'URI must be relative',
+    'duration': (_) => 'Invalid duration',
+    'atLeastOneOf': (p) => p['fields'] is List
+        ? 'At least one of ${(p['fields'] as List).join(', ')} is required'
+        : 'At least one field is required',
+    'mutuallyExclusive': (p) => p['fields'] is List
+        ? 'Fields ${(p['fields'] as List).join(', ')} are mutually exclusive'
+        : 'Fields are mutually exclusive',
+    'exactlyOneOf': (p) => p['fields'] is List
+        ? 'Exactly one of ${(p['fields'] as List).join(', ')} must be provided'
+        : 'Exactly one field must be provided',
+    'requiredTogether': (p) => p['fields'] is List
+        ? 'Fields ${(p['fields'] as List).join(', ')} must all be provided together or omitted together'
+        : 'Fields must be provided together',
+    'requiredWith': (p) => p['field'] is String
+        ? 'Field is required when ${p['field']} is provided'
+        : 'Field is required with sibling field',
+    'prohibitedWith': (p) => p['field'] is String
+        ? 'Field is not allowed when ${p['field']} is provided'
+        : 'Field is prohibited with sibling field',
     'tuple': (p) =>
         p['length'] is int && (p['variadic'] == null || p['variadic'] is bool)
         ? 'Value must have ${p['variadic'] == true ? 'at least ' : ''}${p['length']} elements'
@@ -216,6 +252,42 @@ abstract final class AcanthisMessageCatalogs {
     'notEmpty': (_) => 'Il valore non deve essere vuoto',
     'email': (_) => 'Il valore deve essere un indirizzo email valido',
     'union': (_) => 'Il valore non corrisponde ad alcuna alternativa',
+    'invalidDiscriminator': (p) {
+      final expected = p['expected'];
+      return expected is List
+          ? 'Valore discriminatore non valido; atteso uno di: ${expected.join(', ')}'
+          : 'Valore discriminatore non valido';
+    },
+    'uriScheme': (p) {
+      final schemes = p['schemes'];
+      return schemes is List
+          ? 'Lo schema URI deve essere uno di: ${schemes.join(', ')}'
+          : 'Schema URI non valido';
+    },
+    'uriHost': (p) => p['host'] is String
+        ? 'L’host URI deve essere ${p['host']}'
+        : 'L’URI deve avere un host non vuoto',
+    'uriAbsolute': (_) => 'L’URI deve essere assoluto',
+    'uriRelative': (_) => 'L’URI deve essere relativo',
+    'duration': (_) => 'Durata non valida',
+    'atLeastOneOf': (p) => p['fields'] is List
+        ? 'Almeno uno tra ${(p['fields'] as List).join(', ')} è obbligatorio'
+        : 'Almeno un campo è obbligatorio',
+    'mutuallyExclusive': (p) => p['fields'] is List
+        ? 'I campi ${(p['fields'] as List).join(', ')} si escludono a vicenda'
+        : 'I campi si escludono a vicenda',
+    'exactlyOneOf': (p) => p['fields'] is List
+        ? 'Deve essere fornito esattamente uno tra ${(p['fields'] as List).join(', ')}'
+        : 'Deve essere fornito esattamente un campo',
+    'requiredTogether': (p) => p['fields'] is List
+        ? 'I campi ${(p['fields'] as List).join(', ')} devono essere forniti tutti insieme o omessi tutti'
+        : 'I campi devono essere forniti insieme',
+    'requiredWith': (p) => p['field'] is String
+        ? 'Il campo è obbligatorio quando ${p['field']} è presente'
+        : 'Il campo è obbligatorio con il campo associato',
+    'prohibitedWith': (p) => p['field'] is String
+        ? 'Il campo non è consentito quando ${p['field']} è presente'
+        : 'Il campo non è consentito con il campo associato',
     'minLength': (p) => _italianLength(p, 'almeno'),
     'maxLength': (p) => _italianLength(p, 'al massimo'),
     'exactLength': (p) => _italianLength(p, 'esattamente'),
@@ -278,7 +350,8 @@ abstract final class AcanthisMessageCatalogs {
     'lowerCase': (_) => 'Il valore deve essere in minuscolo',
     'mixedCase': (_) => 'Il valore deve essere in caso misto',
     'dateTime': (_) => 'Il valore deve essere un datetime valido',
-    'isoDateTime': (_) => 'Il valore deve essere una data e ora ISO 8601 valida',
+    'isoDateTime': (_) =>
+        'Il valore deve essere una data e ora ISO 8601 valida',
     'isoDate': (_) => 'Il valore deve essere una data ISO 8601 valida',
     'isoTime': (_) => 'Il valore deve essere un orario ISO 8601 valido',
     'date': (_) => 'Data non valida',

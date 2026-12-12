@@ -77,4 +77,18 @@ A builder returning null continues fallback. An empty string is a resolved messa
 
 `checkFields()` uses its `name` as the translation key. Extend a catalog with that code, as with any built-in check. An explicit `AcanthisRule` has a scheduling ID separate from the codes it returns. See [cross-field messages](/contextual-rules#localize-custom-rule-messages).
 
-Compare codes using `AcanthisIssueCodes` constants (including `iban`, `containsItem`, `duplicateKey`, `jsonSchemaFalse`, `jsonSchemaNot`, `refineWithRefs`, `refineWithCause`) or your application strings. Keep issue parameters limited to shareable constraints; dates become ISO strings, durations become microseconds, and `RegExp` values serialize as their pattern string under `regExp`. All built-in catalog builders return `null` when required parameters are missing or malformed rather than interpolating `null`.
+Compare codes using `AcanthisIssueCodes` constants or your application strings. Keep issue parameters limited to shareable constraints; dates become ISO strings, durations become microseconds, and `RegExp` values serialize as their pattern string under `regExp`. All built-in catalog builders return `null` when required parameters are missing or malformed rather than interpolating `null`.
+
+## Built-in issue codes {#issue-codes}
+
+All built-in codes live on `AcanthisIssueCodes` (`AcanthisIssueCodes.values`) and have bundled English and Italian messages. Reserve unprefixed codes and `acanthis.*` for built-ins; prefix application codes with `app.*`.
+
+- **General & transforms:** `type`, `required`, `notEmpty`, `exact` (`value`), `enumerated` (`values`), `literal` (`expected`), `templateLiteral`, `transform`, `custom`, `refineWithRefs`, `refineWithCause`
+- **Strings (length, content & case):** `minLength` (`value`), `maxLength` (`value`), `exactLength` (`value`), `pattern` (`regExp`), `contains` (`value`), `startsWith` (`value`), `endsWith` (`value`), `letters` (`strict`), `digits` (`strict`), `alphanumeric` (`strict`), `alphanumericWithSpaces` (`strict`), `specialCharacters` (`strict`), `allCharacters`, `upperCase`, `lowerCase`, `mixedCase`
+- **String formats:** `email`, `uri`, `url`, `uncompromised`, `uuid` (`version`), `guid`, `ulid`, `cuid`, `cuid2`, `nanoid`, `jwt`, `base64`, `hexColor`, `card`, `iban`, `dateTime`, `time`, `isoDateTime` (`precision`, `offset`, `local`), `isoDate`, `isoTime` (`precision`)
+- **Numbers & BigInt:** `gte` (`value`), `lte` (`value`), `gt` (`value`), `lt` (`value`), `between` (`min`, `max`), `positive`, `negative`, `nonpositive`, `nonnegative`, `multipleOf` (`value`), `integer`, `double`, `finite`, `infinite`, `nan`, `notNaN`
+- **Booleans:** `isTrue`, `isFalse`
+- **Dates, durations & URIs:** `date`, `min` (`value`), `max` (`value`), `differsFrom` (`fromDate`, `difference`), `differsFromNow` (`difference`), `duration`, `uriScheme`, `uriHost`, `uriAbsolute`, `uriRelative`
+- **Collections & tuples:** `minItems` (`minItems`), `maxItems` (`maxItems`), `length` (`length`), `uniqueItems`, `containsItem` (`item`), `anyOf` (`items`), `everyOf` (`items`), `tuple` (`length`, `variadic`), `duplicateKey`
+- **Objects & sibling rules:** `unknownKey`, `passthrough`, `minProperties` (`constraintValue`), `maxProperties` (`constraintValue`), `lengthProperties` (`constraintValue`), `dependency`, `atLeastOneOf`, `mutuallyExclusive`, `exactlyOneOf`, `requiredTogether`, `requiredWith`, `prohibitedWith`
+- **Unions & imported contracts:** `union`, `invalidDiscriminator` (`discriminator`, `expected`), `variantGuard`, `jsonSchema.false`, `jsonSchema.not`

@@ -25,15 +25,23 @@ The displayed limits are the defaults. `.mock()` and `.mock(seed)` use this same
 
 ## Supported constraints {#supported-subset}
 
-Automatic generation covers native numeric bounds and choices, booleans, scalar literals, nullable values, string lengths/exact values/enums, email/case/UUID/URL/URI/date-time/Base64 checks, list membership/length/uniqueness, objects, records, tuples, plain unions, and scalar templates. Dates support fixed bounds and fixed-date differences; clock-relative checks are rejected for reproducibility.
+**Generated automatically:**
+- **Scalars & Dart types:** `number()`, `integer()`, `doubleType()`, `boolean()`, `stringBool()`, `literal()`, `.nullable()`, `enumeration()`, `uri()`, `duration()`, `bigInt()`, `bytes()`, `.brand()`, and `date()` with fixed bounds/differences.
+- **Strings:** length bounds, `exact()`, `enumerated()`, `contained()`, case checks, `email()`, `uuid()`, `guid()`, `url()`, `uri()`, `dateTime()`, `base64()`, and scalar `template()`.
+- **Structures:** `list()`, `set()`, `object()`, `record()`, `tuple()`, `tuple2()`–`tuple5()`, plain `union()`, and property-based `discriminatedUnion()`.
+- **Instances & pipelines:** [instance schemas with `.withFactory()` and synchronous pipelines](/schemas/mocking#instances-and-pipelines).
 
-Unconstrained numeric candidates start around -1000 to 1000; explicit bounds can move that range. Sampling bounds must fit the JSON safe integer range. Defaults are inspected and validated. This is a candidate generator, so sparse valid domains can exhaust the attempt budget.
+**Requires a custom `generators` provider:**
+- Arbitrary `pattern()` regexes and extra string formats (`iban()`, `card()`, `isoDateTime()`, `isoDate()`, `isoTime()`, `ulid()`, `cuid()`, `cuid2()`, `nanoid()`, `jwt()`, `hexColor()`, or custom `email(pattern:)` / `url(hostname:, protocol:)`).
+- `discriminatedUnionBy()`, custom `.refine()` / `.transform()`, field rules, and clock-relative `differsFromNow()`.
 
-[Instances with factories and pipelines](/schemas/mocking#instances-and-pipelines) support explicit construction and output validation. Pipelines generate source input and validate the converted target. Root pipeline generation uses source candidates; nested null candidates follow ordinary pipeline default behavior.
+**Not supported:** Async schemas and `lazy()` recursive resolvers.
+
+Unconstrained numbers sample around `-1000..1000` (within the JSON safe integer range) unless bounds narrow the range. Sparse domains retry up to `maxAttempts`.
 
 ## Custom generators
 
-Supply a raw input candidate for the exact schema instance that needs one.
+Supply a raw **input** generator keyed by the exact schema instance that needs one:
 
 ```dart
 final sku = string().pattern(RegExp(r'^SKU-\d{3}$'));
@@ -44,9 +52,9 @@ final sample = catalog.mockSeeded(seed: 42, generators: {
 print(catalog.validate(sample)); // true
 ```
 
-The generator map is snapshotted using schema identity; a fluent clone is a different key. Providers share the seeded random stream across nested values and retries. Return **input**, including for a pipeline. Normal parsing creates and checks its typed output.
-
-A provider explicitly permits synchronous checks, transforms, field rules, and variant guards in that subtree. Unsupported siblings still fail inspection before a provider runs. Arbitrary regex and unsupported formats need providers; async schemas and lazy resolvers remain rejected. Providers do not change exports or the schema itself.
+- Keys match by schema identity (a fluent clone is a separate key).
+- Providers share the seeded `Random` stream and return raw input (which Acanthis then parses and validates normally, including through pipelines).
+- A provider unlocks synchronous checks, transforms, rules, and variant guards in its subtree without modifying the schema itself.
 
 ## Budgets and failures {#limits}
 
@@ -57,8 +65,6 @@ A provider explicitly permits synchronous checks, transforms, field rules, and v
 | `maxCollectionLength` | 256 | Positive |
 | `maxNodes` | 4096 | Positive |
 
-Inspection, defaults, generated inputs, and described outputs are bounded. Provider candidates are checked before parsing and outputs afterward. Outputs must be inspectable scalars, maps, lists, or field-described instances. Ambiguous union outputs are inspected conservatively across matching shapes.
-
-Invalid candidates retry within the outer attempt budget. Contradictions, unsupported schemas, or exhaustion throw `AcanthisMockException`; invalid limits throw `ArgumentError`. Provider and programming exceptions propagate. Pipeline `FormatException` can produce a failed candidate and retry. Cancellation stays separate control flow.
-
-Budgets do not bound arbitrary work inside a callback or hidden domain state. Keep providers, getters, factories, and checks pure and deterministic. See the repository's `example/08-seeded-mocking/main.dart` for a runnable provider example.
+- Contradictory rules, unsupported schemas, or exhausted budgets throw `AcanthisMockException`; invalid limit values throw `ArgumentError`.
+- Keep providers, getters, factories, and checks pure and deterministic so the same seed always returns the same value.
+- See `example/08-seeded-mocking/main.dart` for a complete runnable example.

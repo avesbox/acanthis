@@ -9,12 +9,20 @@ import 'object.dart';
 import 'record.dart';
 import 'lazy.dart';
 import 'boolean.dart';
+import 'bigint.dart';
 import 'brand.dart';
+import 'bytes.dart';
+import 'duration.dart';
+import 'enum.dart';
 import 'literal.dart';
 import 'nullable.dart';
+import 'discriminated_union.dart';
+import 'record_tuple.dart';
+import 'set.dart';
 import 'union.dart';
 import 'tuple.dart';
 import 'template.dart';
+import 'uri.dart';
 import 'instance.dart';
 import 'class_schema.dart';
 
@@ -37,8 +45,39 @@ abstract class Acanthis {
       ClassSchemaBuilder<I, T>();
   static AcanthisUnion<T> union<T>(List<Object?> elements) =>
       AcanthisUnion<T>(elements);
+  static AcanthisDiscriminatedUnion<T> discriminatedUnion<T>(
+    String discriminator,
+    Map<Object, Schema<Object?, T>> branches,
+  ) => AcanthisDiscriminatedUnion<T>(discriminator, branches);
+  static AcanthisDiscriminatedUnion<T> discriminatedUnionBy<T>(
+    Object? Function(Object? input) extractor,
+    Map<Object, Schema<Object?, T>> branches, {
+    String? name,
+  }) => AcanthisDiscriminatedUnion<T>.by(extractor, branches, name: name);
   static AcanthisTuple tuple(List<Schema<Object?, Object?>> elements) =>
       AcanthisTuple(elements);
+  static AcanthisTuple2<A, B> tuple2<A, B>(
+    Schema<Object?, A> first,
+    Schema<Object?, B> second,
+  ) => AcanthisTuple2<A, B>(first, second);
+  static AcanthisTuple3<A, B, C> tuple3<A, B, C>(
+    Schema<Object?, A> first,
+    Schema<Object?, B> second,
+    Schema<Object?, C> third,
+  ) => AcanthisTuple3<A, B, C>(first, second, third);
+  static AcanthisTuple4<A, B, C, D> tuple4<A, B, C, D>(
+    Schema<Object?, A> first,
+    Schema<Object?, B> second,
+    Schema<Object?, C> third,
+    Schema<Object?, D> fourth,
+  ) => AcanthisTuple4<A, B, C, D>(first, second, third, fourth);
+  static AcanthisTuple5<A, B, C, D, E> tuple5<A, B, C, D, E>(
+    Schema<Object?, A> first,
+    Schema<Object?, B> second,
+    Schema<Object?, C> third,
+    Schema<Object?, D> fourth,
+    Schema<Object?, E> fifth,
+  ) => AcanthisTuple5<A, B, C, D, E>(first, second, third, fourth, fifth);
   static AcanthisTemplate template(List<Object?> parts) =>
       AcanthisTemplate(parts);
   static contracts.AcanthisJsonContract importJsonSchema(Object? document) =>
@@ -53,6 +92,30 @@ abstract class Acanthis {
   static AcanthisInt integer() => AcanthisInt();
   static AcanthisDouble doubleType() => AcanthisDouble();
   static AcanthisBoolean boolean() => AcanthisBoolean();
+  static AcanthisStringBool stringBool({
+    Iterable<String> truthy = AcanthisStringBool.defaultTruthy,
+    Iterable<String> falsy = AcanthisStringBool.defaultFalsy,
+    bool caseSensitive = false,
+  }) => AcanthisStringBool(
+    truthy: truthy,
+    falsy: falsy,
+    caseSensitive: caseSensitive,
+  );
+  static AcanthisEnum<T> enumeration<T extends Enum>(
+    List<T> values, {
+    String Function(T value)? nameTransformer,
+    bool byIndex = false,
+  }) => AcanthisEnum<T>(
+    values,
+    nameTransformer: nameTransformer,
+    byIndex: byIndex,
+  );
+  static AcanthisSet<T> set<T>(Schema<Object?, T> element) =>
+      AcanthisSet<T>(element);
+  static AcanthisUri uri() => AcanthisUri();
+  static AcanthisDuration duration() => AcanthisDuration();
+  static AcanthisBigInt bigInt() => AcanthisBigInt();
+  static AcanthisBytes bytes() => AcanthisBytes();
   static AcanthisLiteral<T> literal<T>(T value) => AcanthisLiteral<T>(value);
   static AcanthisNullable<T> nullable<T>(
     Schema<Object?, T> element, {

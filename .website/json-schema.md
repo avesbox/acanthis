@@ -65,6 +65,8 @@ Recursion uses local `$defs` and `$ref`. Keep lazy definitions deterministic and
 
 Field-described instance export describes the declared JSON field representation without calling getters or constructors. The instance validator still expects an instance at runtime. See [instance helpers](/schemas/instances#field-helpers-export-and-mocks).
 
+Representation-preserving [branded schemas](/branding) export their underlying JSON Schema and can optionally emit `x-acanthis-brand` via `includeBrandExtension: true`. Property-based [`discriminatedUnion()`](/schemas/unions#discriminated-union) schemas export `anyOf` with a `discriminator` object.
+
 ## Pretty-print
 
 ```dart
@@ -97,6 +99,6 @@ print(contract.tryParse({'name': 'A', 'age': 16}).issues.length); // 2
 
 Imported `integer` uses mathematical integrality, so `28.0` is accepted. String lengths count Unicode code points. Equality and array uniqueness compare JSON structure. Defaults are annotations and do not fill absent fields. These semantics differ from some native Dart checks.
 
-The supported subset includes type arrays, scalar constraints (including `pattern`), objects and arrays (including `prefixItems`), `allOf`, `anyOf`, `not`, and local references, including supported descending recursive references. Unsupported keywords throw `AcanthisSchemaImportException` with a path and reason. Remote references are not fetched, and import does not recreate Dart callbacks.
+The supported subset includes type arrays, scalar constraints (including `pattern`), objects and arrays (including `prefixItems`), `allOf`, `anyOf`, `not`, `discriminator`, `x-*` vendor extensions, and local references, including supported descending recursive references. Unsupported keywords throw `AcanthisSchemaImportException` with a path and reason. Remote references are not fetched, and import does not recreate Dart callbacks.
 
 For multi-schema documents with shared named `$defs` references across modules, use [SchemaRegistry bundle export](/schema-registry#named-json-schema-openapi-bundles). See [OpenAPI](/open-api-schema) for the corresponding Schema Object and `components.schemas` helpers.

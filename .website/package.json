@@ -1,14 +1,17 @@
 {
   "devDependencies": {
-    "vitepress": "^1.6.4",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
-    "tailwindcss": "^3.4.4"
+    "tailwindcss": "^3.4.4",
+    "vitepress": "^1.6.4"
   },
   "scripts": {
     "docs:dev": "vitepress dev",
     "docs:build": "vitepress build",
     "docs:preview": "vitepress preview",
     "build:azure": "vitepress build"
+  },
+  "dependencies": {
+    "vitepress-plugin-llms": "^1.15.0"
   }
 }

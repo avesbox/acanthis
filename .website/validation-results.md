@@ -28,7 +28,29 @@ if (result.isValid) {
 }
 ```
 
-`AcanthisValid<T>` contains the parsed value and no issues. `AcanthisInvalid<T>` contains one or more issues. Metadata stays on the schema as `metadataEntry`.
+`AcanthisValid<T>` contains the parsed value (and any non-blocking warning or info diagnostics). `AcanthisInvalid<T>` contains one or more error issues. Metadata stays on the schema as `metadataEntry`.
+
+## Warnings and severity levels {#severities}
+
+Not every check needs to reject the input. An issue can be an `error`, a `warning`, or `info` (`AcanthisIssueSeverity`):
+
+- **Errors** fail validation (`isValid == false`).
+- **Warnings and info** stay attached to a valid result so you can nudge the user without blocking submission.
+
+```dart
+final password = string().min(6).warn(
+  onCheck: (v) => v.length >= 12,
+  name: 'app.weak_password',
+  error: 'Consider using at least 12 characters',
+);
+
+final result = password.tryParse('secret1');
+result.isValid;              // => true
+result.hasWarnings;          // => true
+result.warnings.single.code; // => 'app.weak_password'
+```
+
+Filter diagnostics on either the outcome or `result.issues` using `.errors`, `.warnings`, `.infos`, or `.bySeverity(...)`. See [custom validation](/schemas/refinements#warnings-and-severities) for adding warnings and info checks.
 
 ## Recovery values
 
@@ -88,7 +110,7 @@ print(issues.toTransport());
 // {version: 1, issues: [{path: [], code: minLength, parameters: {value: 3}}]}
 ```
 
-Transport contains codes, typed paths, parameters, and optional branches. It excludes messages, submitted input, and recovery values. Parameters must remain safe to share: custom parameters are not automatically redacted. Built-in string lengths and numeric bounds use `value`; list minima use `minItems`.
+Transport contains codes, typed paths, parameters, optional branches, and `severity` for non-error issues (`'warning'` or `'info'`; omitted when `error` for wire compatibility). It excludes messages, submitted input, and recovery values. Parameters must remain safe to share: custom parameters are not automatically redacted. Built-in string lengths and numeric bounds use `value`; list minima use `minItems`.
 
 Format the same issues in another language without revalidating. See [messages and localization](/error-customization).
 

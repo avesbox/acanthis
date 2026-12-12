@@ -54,7 +54,7 @@ final account = object({
 });
 ```
 
-You can also attach `.withDefault(...)`, `.meta(...)`, `.refine(...)`, `.refineAsync(...)`, `.transform(...)`, `.transformAsync(...)`, live sessions (`watch` / `watchAsync`), and `SchemaRegistry` keys.
+You can also attach `.withDefault(...)`, `.meta(...)`, `.refine(...)`, `.warn(...)`, `.refineAsync(...)`, `.transform(...)`, `.transformAsync(...)`, register branded schemas in a `SchemaRegistry`, and use them as fields inside watched `ObjectSchema` live sessions (`watch` / `watchAsync`).
 
 ## Diagnostics and conversion
 
@@ -91,4 +91,4 @@ final Email sample = emailSchema.mockSeeded(seed: 42);
 print(sample.value);
 ```
 
-See [Branding and Instances](https://github.com/avesbox/acanthis/tree/main/example/05-branding-and-instances/main.dart) for a complete runnable example combining `.brand()`, `ClassSchemaBuilder`, and `instance()`.
+See [Branding and Instances](https://github.com/avesbox/acanthis/blob/main/example/05-branding-and-instances/main.dart) for a complete runnable example combining `.brand()`, `ClassSchemaBuilder`, and `instance()`.

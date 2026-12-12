@@ -368,6 +368,144 @@ final class _CollectionExport {
   }
 
   Map<String, Object?> describe(Schema<Object?, Object?> schema, String path) {
+    if (schema is AcanthisDiscriminatedUnion<Object?>) {
+      if (schema.isCustomExtractor || schema.hasOperations) {
+        bad(
+          path,
+          'Custom discriminator extractors and union operations have no audited JSON contract.',
+        );
+      }
+      final key = schema.discriminator!;
+      final alternatives = <Map<String, Object?>>[];
+      var i = 0;
+      for (final entry in schema.branches.entries) {
+        final at = _exportPath(_exportPath(path, 'anyOf'), i++);
+        final tag = entry.key;
+        if (!_scalar(tag)) {
+          bad(at, 'Discriminator tags must be JSON scalar values.');
+        }
+        values([tag], at);
+        final branchBody = node(entry.value, at);
+        alternatives.add({
+          'allOf': [
+            branchBody,
+            {
+              'type': 'object',
+              'required': [key],
+              'properties': {
+                key: {'const': tag},
+              },
+            },
+          ],
+        });
+      }
+      return withDefault(schema, {
+        'anyOf': alternatives,
+        'discriminator': {'propertyName': key},
+      }, path);
+    }
+    if (schema is AcanthisRecordTuple<Record, Schema<Object?, Record>>) {
+      if (schema.hasOperations) {
+        bad(path, 'Tuple operations have no audited JSON contract.');
+      }
+      return withDefault(schema, {
+        'type': 'array',
+        'prefixItems': [
+          for (var i = 0; i < schema.elements.length; i++)
+            node(
+              schema.elements[i],
+              _exportPath(_exportPath(path, 'prefixItems'), i),
+            ),
+        ],
+        'minItems': schema.arity,
+        'maxItems': schema.arity,
+        'items': false,
+      }, path);
+    }
+    if (schema is AcanthisEnum<Enum>) {
+      if (schema.byIndex ||
+          schema.hasOperations ||
+          schema.transformations.isNotEmpty ||
+          schema.hasLocalAsync) {
+        bad(
+          path,
+          'Indexed enums, checks, or transformations have no audited JSON contract.',
+        );
+      }
+      if (mode == AcanthisSchemaMode.output) {
+        bad(
+          path,
+          'Dart Enum output instances have no direct JSON output contract.',
+        );
+      }
+      return withDefault(schema, {
+        'type': 'string',
+        'enum': List<String>.of(schema.wireNames),
+      }, path);
+    }
+    if (schema is AcanthisSet<Object?>) {
+      if (schema.coercionEnabled ||
+          schema.transformations.isNotEmpty ||
+          schema.hasLocalAsync) {
+        bad(
+          path,
+          'Set coercion, transformations, or async validation cannot be represented.',
+        );
+      }
+      if (!scalar(schema.element)) {
+        bad(
+          path,
+          'Dart container identity differs from JSON structural uniqueItems equality.',
+        );
+      }
+      final item = node(schema.element, _exportPath(path, 'items'));
+      final constraints = <Map<String, Object?>>[];
+      for (var i = 0; i < schema.checks.length; i++) {
+        final check = schema.checks[i];
+        final at = _exportPath(_exportPath(path, 'allOf'), i);
+        final Map<String, Object?> constraint;
+        switch (check) {
+          case MinItemsSetCheck<Object?>():
+            constraint = check.minItems < 0 ? {} : {'minItems': check.minItems};
+          case MaxItemsSetCheck<Object?>():
+            constraint = check.maxItems < 0
+                ? {'not': <String, Object?>{}}
+                : {'maxItems': check.maxItems};
+          case LengthSetCheck<Object?>():
+            constraint = check.length < 0
+                ? {'not': <String, Object?>{}}
+                : {'minItems': check.length, 'maxItems': check.length};
+          case ContainsSetCheck<Object?>():
+            final entries = membership([check.item], schema.element, at);
+            constraint = entries.isEmpty
+                ? {'not': <String, Object?>{}}
+                : {
+                    'contains': {'enum': entries},
+                  };
+          case AnyOfSetCheck<Object?>():
+            final entries = membership(check.items, schema.element, at);
+            constraint = entries.isEmpty
+                ? {'not': <String, Object?>{}}
+                : {
+                    'contains': {'enum': entries},
+                  };
+          case EveryOfSetCheck<Object?>():
+            final entries = membership(check.items, schema.element, at);
+            constraint = {
+              'items': entries.isEmpty ? false : {'enum': entries},
+            };
+          default:
+            bad(at, 'Custom set checks have no audited JSON contract.');
+        }
+        constraints.add(constraint);
+      }
+      return withDefault(schema, {
+        'type': 'array',
+        'items': item,
+        'uniqueItems': true,
+        if (constraints.isNotEmpty) 'allOf': constraints,
+      }, path);
+    }
     if (schema is AcanthisUnion<Object?>) {
       if (schema.hasGuards || schema.hasOperations) {
         bad(
@@ -551,6 +689,12 @@ final class _CollectionExport {
           'Cross-field rules and dependencies have no audited JSON contract.',
         );
       }
+      if (schema.hasAliases && mode == AcanthisSchemaMode.input) {
+        bad(
+          path,
+          'Object field aliases cannot be audited as a single JSON input property map.',
+        );
+      }
       if (schema.transformations.isNotEmpty || schema.hasLocalAsync) {
         bad(
           path,
@@ -579,7 +723,10 @@ final class _CollectionExport {
         }
       }
       final additional = schema.resolvedAdditionalValueType;
-      final constraints = objectCounts(schema, required, defaultedFields, path);
+      final constraints = <Map<String, Object?>>[
+        ...objectCounts(schema, required, defaultedFields, path),
+        ...siblingConstraintSchemas(schema, path),
+      ];
       return withDefault(schema, {
         'type': 'object',
         'properties': properties,
@@ -845,5 +992,113 @@ final class _CollectionExport {
       if (acceptsDefault) result.add(null);
     }
     return result;
+  }
+
+  List<Map<String, Object?>> siblingConstraintSchemas(
+    ObjectSchema schema,
+    String path,
+  ) {
+    if (!schema.hasSiblingConstraints) return const [];
+    final clauses = <Map<String, Object?>>[];
+    for (final constraint in schema.siblingConstraints) {
+      if (constraint.severity != AcanthisIssueSeverity.error ||
+          constraint.groups.isNotEmpty) {
+        bad(
+          path,
+          'Non-error or grouped sibling constraints have no audited JSON contract.',
+        );
+      }
+      switch (constraint.kind) {
+        case AcanthisSiblingConstraintKind.atLeastOneOf:
+          clauses.add({
+            'anyOf': [
+              for (final f in constraint.fields)
+                {
+                  'required': [f],
+                },
+            ],
+          });
+        case AcanthisSiblingConstraintKind.mutuallyExclusive:
+          for (var i = 0; i < constraint.fields.length; i++) {
+            for (var j = i + 1; j < constraint.fields.length; j++) {
+              clauses.add({
+                'not': {
+                  'required': [constraint.fields[i], constraint.fields[j]],
+                },
+              });
+            }
+          }
+        case AcanthisSiblingConstraintKind.exactlyOneOf:
+          clauses.add({
+            'anyOf': [
+              for (final f in constraint.fields)
+                {
+                  'required': [f],
+                },
+            ],
+          });
+          for (var i = 0; i < constraint.fields.length; i++) {
+            for (var j = i + 1; j < constraint.fields.length; j++) {
+              clauses.add({
+                'not': {
+                  'required': [constraint.fields[i], constraint.fields[j]],
+                },
+              });
+            }
+          }
+        case AcanthisSiblingConstraintKind.requiredTogether:
+          clauses.add({
+            'anyOf': [
+              {'required': List<String>.of(constraint.fields)},
+              {
+                'not': {
+                  'anyOf': [
+                    for (final f in constraint.fields)
+                      {
+                        'required': [f],
+                      },
+                  ],
+                },
+              },
+            ],
+          });
+        case AcanthisSiblingConstraintKind.requiredWith:
+          final trigger = constraint.triggerField!;
+          clauses.add({
+            'anyOf': [
+              {
+                'not': {
+                  'required': [trigger],
+                },
+              },
+              {
+                'required': [trigger, ...constraint.fields],
+              },
+            ],
+          });
+        case AcanthisSiblingConstraintKind.prohibitedWith:
+          final trigger = constraint.triggerField!;
+          clauses.add({
+            'anyOf': [
+              {
+                'not': {
+                  'required': [trigger],
+                },
+              },
+              {
+                'not': {
+                  'anyOf': [
+                    for (final f in constraint.fields)
+                      {
+                        'required': [f],
+                      },
+                  ],
+                },
+              },
+            ],
+          });
+      }
+    }
+    return clauses;
   }
 }

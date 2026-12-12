@@ -1,5 +1,144 @@
+import 'common/i18n.dart';
 import 'common/issue.dart';
 import 'common/validation_scope.dart';
+
+/// Kind of declarative sibling field presence constraint on an object schema.
+enum AcanthisSiblingConstraintKind {
+  atLeastOneOf,
+  mutuallyExclusive,
+  exactlyOneOf,
+  requiredTogether,
+  requiredWith,
+  prohibitedWith,
+}
+
+/// Declarative, statically verifiable sibling field presence constraint.
+final class AcanthisSiblingConstraint {
+  AcanthisSiblingConstraint({
+    required this.kind,
+    required Iterable<String> fields,
+    this.triggerField,
+    String? code,
+    String? error,
+    this.severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
+  }) : fields = List<String>.unmodifiable(fields.toSet()),
+       code = code ?? kind.name,
+       defaultCatalog = error == null
+           ? null
+           : AcanthisMessageCatalog({(code ?? kind.name): (_) => error}),
+       groups = groups.isEmpty ? const {} : Set<String>.unmodifiable(groups);
+
+  final AcanthisSiblingConstraintKind kind;
+  final List<String> fields;
+  final String? triggerField;
+  final String code;
+  final AcanthisMessageCatalog? defaultCatalog;
+  final AcanthisIssueSeverity severity;
+  final Set<String> groups;
+
+  /// All field names referenced by this constraint.
+  Iterable<String> get referencedFields sync* {
+    if (triggerField != null) yield triggerField!;
+    yield* fields;
+  }
+
+  List<AcanthisIssue> evaluate(bool Function(String field) isPresent) {
+    if (!AcanthisValidationScope.current.matchesGroups(groups)) {
+      return const [];
+    }
+    switch (kind) {
+      case AcanthisSiblingConstraintKind.atLeastOneOf:
+        final present = fields.where(isPresent).length;
+        return present >= 1
+            ? const []
+            : [
+                AcanthisIssue(
+                  path: const [],
+                  code: code,
+                  parameters: {'fields': fields},
+                  defaultCatalog: defaultCatalog,
+                  severity: severity,
+                ),
+              ];
+      case AcanthisSiblingConstraintKind.mutuallyExclusive:
+        final present = fields.where(isPresent).length;
+        return present <= 1
+            ? const []
+            : [
+                AcanthisIssue(
+                  path: const [],
+                  code: code,
+                  parameters: {'fields': fields},
+                  defaultCatalog: defaultCatalog,
+                  severity: severity,
+                ),
+              ];
+      case AcanthisSiblingConstraintKind.exactlyOneOf:
+        final present = fields.where(isPresent).length;
+        return present == 1
+            ? const []
+            : [
+                AcanthisIssue(
+                  path: const [],
+                  code: code,
+                  parameters: {'fields': fields},
+                  defaultCatalog: defaultCatalog,
+                  severity: severity,
+                ),
+              ];
+      case AcanthisSiblingConstraintKind.requiredTogether:
+        final present = fields.where(isPresent).length;
+        return present == 0 || present == fields.length
+            ? const []
+            : [
+                AcanthisIssue(
+                  path: const [],
+                  code: code,
+                  parameters: {'fields': fields},
+                  defaultCatalog: defaultCatalog,
+                  severity: severity,
+                ),
+              ];
+      case AcanthisSiblingConstraintKind.requiredWith:
+        final trigger = triggerField!;
+        if (!isPresent(trigger)) return const [];
+        final issues = <AcanthisIssue>[];
+        for (final requiredField in fields) {
+          if (!isPresent(requiredField)) {
+            issues.add(
+              AcanthisIssue(
+                path: [requiredField],
+                code: code,
+                parameters: {'field': trigger, 'required': fields},
+                defaultCatalog: defaultCatalog,
+                severity: severity,
+              ),
+            );
+          }
+        }
+        return issues;
+      case AcanthisSiblingConstraintKind.prohibitedWith:
+        final trigger = triggerField!;
+        if (!isPresent(trigger)) return const [];
+        final issues = <AcanthisIssue>[];
+        for (final prohibitedField in fields) {
+          if (isPresent(prohibitedField)) {
+            issues.add(
+              AcanthisIssue(
+                path: [prohibitedField],
+                code: code,
+                parameters: {'field': trigger, 'prohibited': fields},
+                defaultCatalog: defaultCatalog,
+                severity: severity,
+              ),
+            );
+          }
+        }
+        return issues;
+    }
+  }
+}
 
 final class AcanthisPath {
   AcanthisPath(Iterable<Object> segments)
@@ -75,8 +214,10 @@ final class AcanthisRule<C> {
     required this._check,
     this.allowMissing = false,
     this._when,
+    Set<String> groups = const {},
   }) : inputs = List.unmodifiable(inputs.map(AcanthisPath.from)),
        outputs = List.unmodifiable(outputs.map(AcanthisPath.from)),
+       groups = groups.isEmpty ? const {} : Set.unmodifiable(groups),
        _asyncCheck = null;
   AcanthisRule.async({
     required this.id,
@@ -85,14 +226,17 @@ final class AcanthisRule<C> {
     required Future<List<AcanthisIssue>> Function(AcanthisRuleInputs, C) check,
     this.allowMissing = false,
     this._when,
+    Set<String> groups = const {},
   }) : inputs = List.unmodifiable(inputs.map(AcanthisPath.from)),
        outputs = List.unmodifiable(outputs.map(AcanthisPath.from)),
+       groups = groups.isEmpty ? const {} : Set.unmodifiable(groups),
        _check = null,
        _asyncCheck = check;
   final String id;
   final List<AcanthisPath> inputs;
   final List<AcanthisPath> outputs;
   final bool allowMissing;
+  final Set<String> groups;
   final List<AcanthisIssue> Function(AcanthisRuleInputs, C)? _check;
   final Future<List<AcanthisIssue>> Function(AcanthisRuleInputs, C)?
   _asyncCheck;
@@ -104,11 +248,14 @@ final class AcanthisRule<C> {
     Object? parsed,
     List<AcanthisIssue> issues,
   ) {
+    final scope = AcanthisValidationScope.current;
+    if (!scope.matchesGroups(groups)) return null;
     final states = <AcanthisPath, AcanthisFieldState>{};
     for (final path in inputs) {
       if (issues.any(
         (issue) =>
-            issue.path.isEmpty || path.overlaps(AcanthisPath(issue.path)),
+            issue.severity == AcanthisIssueSeverity.error &&
+            (issue.path.isEmpty || path.overlaps(AcanthisPath(issue.path))),
       )) {
         return null;
       }
@@ -124,7 +271,6 @@ final class AcanthisRule<C> {
       );
     }
     final selected = AcanthisRuleInputs._(states);
-    final scope = AcanthisValidationScope.current;
     scope.throwIfCancelled();
     if (_when != null && !_when(selected, scope.context as C)) return null;
     scope.throwIfCancelled();

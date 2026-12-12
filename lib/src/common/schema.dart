@@ -1,6 +1,7 @@
 import 'package:acanthis/src/common/operations.dart';
 import 'package:meta/meta.dart';
 
+import 'issue.dart' show AcanthisIssueSeverity;
 import 'results.dart';
 import '../registries/metadata_registry.dart';
 
@@ -161,12 +162,29 @@ mixin AsyncSchema<Input, Output> on Schema<Input, Output> {
 mixin CheckableSchema<Input, Output> on Schema<Input, Output> {
   List<Check<Output>> get checks;
 
-  /// Add a typed predicate, optionally defining its default catalog message.
+  /// Add a typed predicate, optionally defining its default catalog message,
+  /// diagnostic [severity], and active validation [groups].
   Schema<Input, Output> refine({
     required bool Function(Output) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   });
+
+  /// Add a non-blocking warning predicate.
+  Schema<Input, Output> warn({
+    required bool Function(Output) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
+  );
 
   Schema<Input, Output> withCheck(Check<Output> check);
 }

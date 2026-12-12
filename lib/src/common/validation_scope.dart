@@ -38,17 +38,60 @@ final class AcanthisValidationScope {
     this.fieldPolicy = AcanthisCollectionPolicy.all,
     this.objectPolicy = AcanthisCollectionPolicy.all,
     this.cancellation,
+    this.groups,
   });
   final Object? context;
   final AcanthisCollectionPolicy fieldPolicy;
   final AcanthisCollectionPolicy objectPolicy;
   final AcanthisCancellationSignal? cancellation;
+
+  /// Active rule/check groups for this validation scope.
+  ///
+  /// Ungrouped checks/rules always run. Grouped checks/rules run when [groups]
+  /// contains `'*'` or intersects the check/rule's declared groups.
+  final Set<String>? groups;
+
   static final _key = Object();
   static AcanthisValidationScope get current =>
       Zone.current[_key] as AcanthisValidationScope? ??
       const AcanthisValidationScope();
   T contextAs<T>() => context as T;
   void throwIfCancelled() => cancellation?.throwIfCancelled();
+
+  /// Whether a check or rule tagged with [ruleGroups] should execute here.
+  bool matchesGroups(Set<String> ruleGroups) {
+    if (ruleGroups.isEmpty) return true;
+    final active = groups;
+    if (active == null || active.isEmpty) return false;
+    if (active.contains('*')) return true;
+    for (final group in ruleGroups) {
+      if (active.contains(group)) return true;
+    }
+    return false;
+  }
+
+  AcanthisValidationScope copyWith({
+    Object? context = _unset,
+    AcanthisCollectionPolicy? fieldPolicy,
+    AcanthisCollectionPolicy? objectPolicy,
+    AcanthisCancellationSignal? cancellation,
+    bool clearCancellation = false,
+    Set<String>? groups,
+    bool clearGroups = false,
+  }) => AcanthisValidationScope(
+    context: identical(context, _unset) ? this.context : context,
+    fieldPolicy: fieldPolicy ?? this.fieldPolicy,
+    objectPolicy: objectPolicy ?? this.objectPolicy,
+    cancellation: clearCancellation
+        ? null
+        : (cancellation ?? this.cancellation),
+    groups: clearGroups
+        ? null
+        : (groups == null ? this.groups : Set.unmodifiable(groups)),
+  );
+
+  static const _unset = Object();
+
   R run<R>(R Function() action) => runZoned(() {
     throwIfCancelled();
     return action();

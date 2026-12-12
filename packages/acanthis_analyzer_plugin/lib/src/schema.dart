@@ -12,6 +12,7 @@ class Field {
   final bool isAsync;
   final bool isOptional;
   final bool hasDefault;
+  final bool hasAliases;
 
   const Field({
     required this.fieldName,
@@ -22,8 +23,27 @@ class Field {
     this.isAsync = false,
     this.isOptional = false,
     this.hasDefault = false,
+    this.hasAliases = false,
   });
 }
+
+Field _optionalField(Field field, {bool deep = false}) => Field(
+  fieldName: field.fieldName,
+  typeDisplayString: field.isNullable
+      ? field.typeDisplayString
+      : '${field.typeDisplayString}?',
+  isNullable: true,
+  objectFields: deep && field.isDirectObject
+      ? field.objectFields
+            ?.map((child) => _optionalField(child, deep: true))
+            .toList()
+      : field.objectFields,
+  isDirectObject: field.isDirectObject,
+  isAsync: field.isAsync,
+  isOptional: true,
+  hasDefault: field.hasDefault,
+  hasAliases: field.hasAliases,
+);
 
 typedef Shape = ({
   List<Field>? fields,
@@ -31,8 +51,87 @@ typedef Shape = ({
   bool localAsync,
   bool isPassthrough,
   bool isPartial,
+  bool hasAliases,
 });
 typedef Issue = ({String code, int offset, int length, String argument});
+
+const _positionalSchemaFactories = {
+  'list',
+  'set',
+  'nullable',
+  'record',
+  'tuple2',
+  'tuple3',
+  'tuple4',
+  'tuple5',
+  'pipe',
+};
+
+const _listSchemaFactories = {'tuple', 'union', 'template', 'or', 'and'};
+
+const _nonObjectFactories = {
+  'string',
+  'number',
+  'integer',
+  'doubleType',
+  'boolean',
+  'stringBool',
+  'date',
+  'uri',
+  'duration',
+  'bigInt',
+  'bytes',
+  'enumeration',
+  'literal',
+  'list',
+  'set',
+  'nullable',
+  'record',
+  'tuple',
+  'tuple2',
+  'tuple3',
+  'tuple4',
+  'tuple5',
+  'union',
+  'discriminatedUnion',
+  'discriminatedUnionBy',
+  'template',
+  'instance',
+  'or',
+  'and',
+};
+
+const _shapePreservingChecks = {
+  'refine',
+  'warn',
+  'withCheck',
+  'minProperties',
+  'maxProperties',
+  'lengthProperties',
+  'meta',
+  'withDefault',
+};
+
+const _aliasAndSiblingMethods = {
+  'alias',
+  'aliases',
+  'atLeastOneOf',
+  'mutuallyExclusive',
+  'exactlyOneOf',
+  'requiredTogether',
+  'requiredWith',
+  'prohibitedWith',
+};
+
+const _syncParseMethods = {
+  'parse',
+  'tryParse',
+  'validate',
+  'tryValidate',
+  'watch',
+};
+
+const _operationDroppingMethods = {'unwrap', 'exclude', 'extract'};
 
 bool isAcanthisUri(Uri? uri) =>
     uri?.scheme == 'package' && uri!.path.startsWith('acanthis/');
@@ -80,30 +179,24 @@ List<Field>? extractFields(
     if (key is! StringLiteral || key.stringValue == null) return null;
     final name = key.stringValue!;
     if (!names.add(name)) return null;
-    final type = entry.value.staticType;
-    if (type is! InterfaceType) return null;
-    InterfaceType? schema;
-    if (_isSchema(type)) schema = type;
-    for (final supertype in type.allSupertypes) {
-      if (_isSchema(supertype)) {
-        schema = supertype;
-        break;
-      }
-    }
+    final schema = _schemaType(entry.value.staticType);
     if (schema == null || schema.typeArguments.length != 2) return null;
     final output = schema.typeArguments[1];
     var unwrappedNullable = false;
+    var unwrappedAsync = false;
     var child = unwrap(entry.value);
     while (child is MethodInvocation &&
         const {
           'meta',
           'withDefault',
           'refine',
+          'warn',
           'withCheck',
           'refineAsync',
         }.contains(child.methodName.name) &&
         isAcanthisCall(child) &&
         child.target != null) {
+      if (child.methodName.name == 'refineAsync') unwrappedAsync = true;
       child = unwrap(child.target!);
     }
     if (child is MethodInvocation &&
@@ -130,9 +223,12 @@ List<Field>? extractFields(
             output is DynamicType ||
             output is VoidType,
         hasDefault: _hasDefault(entry.value),
+        hasAliases: nested?.hasAliases ?? false,
         objectFields: nested?.fields,
         isDirectObject: !unwrappedNullable && nested?.fields != null,
-        isAsync: nested?.isAsync ?? containsAsync(entry.value, known),
+        isAsync:
+            unwrappedAsync ||
+            (nested?.isAsync ?? containsAsync(entry.value, known)),
       ),
     );
   }
@@ -166,6 +262,15 @@ bool _hasDefault(Expression expression) {
 bool _isSchema(InterfaceType type) =>
     type.element.name == 'Schema' && isAcanthisUri(type.element.library.uri);
 
+InterfaceType? _schemaType(DartType? type) {
+  if (type is! InterfaceType) return null;
+  if (_isSchema(type)) return type;
+  for (final supertype in type.allSupertypes) {
+    if (_isSchema(supertype)) return supertype;
+  }
+  return null;
+}
+
 bool _isAsyncRuleCreation(Expression expression) {
   expression = unwrap(expression);
   if (expression is! InstanceCreationExpression) return false;
@@ -176,9 +281,68 @@ bool _isAsyncRuleCreation(Expression expression) {
       isAcanthisUri(typeElement?.library?.uri);
 }
 
+void _enqueueCallArguments(MethodInvocation call, List<Expression> pending) {
+  final name = call.methodName.name;
+  if ((name == 'object' ||
+          name == 'merge' ||
+          name == 'extend' ||
+          name == 'discriminatedUnion' ||
+          name == 'discriminatedUnionBy') &&
+      isAcanthisCall(call)) {
+    for (final argument in call.argumentList.arguments) {
+      final value = unwrap(argument);
+      if (value is SetOrMapLiteral && value.isMap) {
+        for (final entry in value.elements) {
+          if (entry is MapLiteralEntry) pending.add(entry.value);
+        }
+      }
+    }
+  } else if (name == 'passthrough' && isAcanthisCall(call)) {
+    for (final argument in call.argumentList.arguments) {
+      if (argument is NamedExpression && argument.name.label.name == 'type') {
+        pending.add(argument.expression);
+      }
+    }
+  } else if (_positionalSchemaFactories.contains(name) &&
+      isAcanthisCall(call)) {
+    for (final argument in call.argumentList.arguments) {
+      if (argument is! NamedExpression) pending.add(argument);
+    }
+  } else if (_listSchemaFactories.contains(name) && isAcanthisCall(call)) {
+    for (final argument in call.argumentList.arguments) {
+      final value = unwrap(argument);
+      if (value is ListLiteral) {
+        for (final item in value.elements) {
+          if (item is Expression) pending.add(item);
+        }
+      }
+    }
+  } else if (name == 'variant' && isAcanthisCall(call)) {
+    for (final argument in call.argumentList.arguments) {
+      if (argument is NamedExpression && argument.name.label.name == 'schema') {
+        pending.add(argument.expression);
+      }
+    }
+  }
+}
+
 /// Iterative inspection of inline child schemas, without entering callbacks.
-bool containsAsync(Expression object, Map<String, Shape> known) {
-  final pending = <Expression>[object];
+bool containsAsync(Expression object, Map<String, Shape> known) =>
+    _containsAsyncPending([object], known);
+
+bool _callArgumentsContainAsync(
+  MethodInvocation call,
+  Map<String, Shape> known,
+) {
+  final pending = <Expression>[];
+  _enqueueCallArguments(call, pending);
+  return pending.isNotEmpty && _containsAsyncPending(pending, known);
+}
+
+bool _containsAsyncPending(
+  List<Expression> pending,
+  Map<String, Shape> known,
+) {
   while (pending.isNotEmpty) {
     var current = unwrap(pending.removeLast());
     while (current is MethodInvocation) {
@@ -194,51 +358,8 @@ bool containsAsync(Expression object, Map<String, Shape> known) {
         for (final argument in current.argumentList.arguments) {
           if (_isAsyncRuleCreation(argument)) return true;
         }
-      } else if ((name == 'object' || name == 'merge' || name == 'extend') &&
-          isAcanthisCall(current)) {
-        for (final argument in current.argumentList.arguments) {
-          if (argument is SetOrMapLiteral) {
-            for (final entry in argument.elements) {
-              if (entry is MapLiteralEntry) pending.add(entry.value);
-            }
-          }
-        }
-      } else if (name == 'passthrough' && isAcanthisCall(current)) {
-        for (final argument in current.argumentList.arguments) {
-          if (argument is NamedExpression &&
-              argument.name.label.name == 'type') {
-            pending.add(argument.expression);
-          }
-        }
-      } else if ((name == 'list' ||
-              name == 'nullable' ||
-              name == 'record' ||
-              name == 'pipe') &&
-          isAcanthisCall(current)) {
-        for (final argument in current.argumentList.arguments) {
-          if (argument is! NamedExpression) pending.add(argument);
-        }
-      } else if ((name == 'tuple' ||
-              name == 'union' ||
-              name == 'template' ||
-              name == 'or' ||
-              name == 'and') &&
-          isAcanthisCall(current)) {
-        for (final argument in current.argumentList.arguments) {
-          final value = unwrap(argument);
-          if (value is ListLiteral) {
-            for (final item in value.elements) {
-              if (item is Expression) pending.add(item);
-            }
-          }
-        }
-      } else if (name == 'variant' && isAcanthisCall(current)) {
-        for (final argument in current.argumentList.arguments) {
-          if (argument is NamedExpression &&
-              argument.name.label.name == 'schema') {
-            pending.add(argument.expression);
-          }
-        }
+      } else {
+        _enqueueCallArguments(current, pending);
       }
       final target = current.target;
       if (target == null) break;
@@ -375,6 +496,7 @@ Shape? inspectChain(
   var async = shape?.localAsync ?? false;
   var passthrough = shape?.isPassthrough ?? false;
   var partial = shape?.isPartial ?? false;
+  var hasAliases = shape?.hasAliases ?? false;
   if (shape?.fields != null) {
     fields = {for (final field in shape!.fields!) field.fieldName: field};
   }
@@ -387,9 +509,10 @@ Shape? inspectChain(
       fields = extracted == null
           ? null
           : {for (final field in extracted) field.fieldName: field};
-      async = extracted == null && containsAsync(call, known);
+      async = extracted == null && _callArgumentsContainAsync(call, known);
       passthrough = false;
       partial = false;
+      hasAliases = false;
       continue;
     }
     if (name == 'merge' || name == 'extend') {
@@ -398,55 +521,30 @@ Shape? inspectChain(
       if (fields == null || additions == null) {
         async = async || fields?.values.any((field) => field.isAsync) == true;
         fields = null;
-        async = async || containsAsync(call, known);
+        async = async || _callArgumentsContainAsync(call, known);
       } else {
         for (var field in additions) {
           final previous = fields[field.fieldName];
           if (name == 'extend' && previous != null) continue;
           // Both methods retain the receiver's optional-field set.
           if (partial || previous?.isOptional == true) {
-            field = Field(
-              fieldName: field.fieldName,
-              typeDisplayString: field.isNullable
-                  ? field.typeDisplayString
-                  : '${field.typeDisplayString}?',
-              isNullable: true,
-              objectFields: field.objectFields,
-              isDirectObject: field.isDirectObject,
-              isAsync: field.isAsync,
-              hasDefault: field.hasDefault,
-              isOptional: true,
-            );
+            field = _optionalField(field);
           }
           fields[field.fieldName] = field;
         }
       }
       continue;
     }
-    if (name == 'string' ||
-        name == 'number' ||
-        name == 'integer' ||
-        name == 'doubleType' ||
-        name == 'boolean' ||
-        name == 'date' ||
-        name == 'literal' ||
-        name == 'list' ||
-        name == 'nullable' ||
-        name == 'record' ||
-        name == 'tuple' ||
-        name == 'union' ||
-        name == 'template' ||
-        name == 'instance' ||
-        name == 'or' ||
-        name == 'and') {
+    if (_nonObjectFactories.contains(name)) {
       if (!isAcanthisCall(call)) return null;
       final inheritedAsync =
           call.target != null &&
           (async || fields?.values.any((field) => field.isAsync) == true);
       fields = null;
-      async = inheritedAsync || containsAsync(call, known);
+      async = inheritedAsync || _callArgumentsContainAsync(call, known);
       passthrough = false;
       partial = false;
+      hasAliases = false;
       continue;
     }
     if (name == 'partial' || name == 'patch') {
@@ -461,31 +559,49 @@ Shape? inspectChain(
         }
         deep = (argument.expression as BooleanLiteral).value;
       }
-      Field optional(Field field) => Field(
-        fieldName: field.fieldName,
-        typeDisplayString: field.isNullable
-            ? field.typeDisplayString
-            : '${field.typeDisplayString}?',
-        isNullable: true,
-        hasDefault: field.hasDefault,
-        isOptional: true,
-        isDirectObject: field.isDirectObject,
-        isAsync: field.isAsync,
-        objectFields: deep && field.isDirectObject
-            ? field.objectFields?.map(optional).toList()
-            : field.objectFields,
+      fields = fields?.map(
+        (key, field) => MapEntry(key, _optionalField(field, deep: deep)),
       );
-      fields = fields?.map((key, field) => MapEntry(key, optional(field)));
       continue;
     }
-    if (name == 'refine' ||
-        name == 'withCheck' ||
-        name == 'minProperties' ||
-        name == 'maxProperties' ||
-        name == 'lengthProperties' ||
-        name == 'meta' ||
-        name == 'withDefault') {
+    if (_shapePreservingChecks.contains(name)) {
       if (!isAcanthisCall(call)) return null;
+      continue;
+    }
+    if (name == 'namingConvention') {
+      if (!isAcanthisCall(call)) return null;
+      hasAliases = true;
+      continue;
+    }
+    if (_aliasAndSiblingMethods.contains(name)) {
+      if (!isAcanthisCall(call)) return null;
+      if (name == 'alias' || name == 'aliases') hasAliases = true;
+      if (fields != null) {
+        final positional = call.argumentList.arguments
+            .where((arg) => arg is! NamedExpression)
+            .toList();
+        if (name == 'alias' && positional.isNotEmpty) {
+          _checkRulePath(positional.first, fields, report);
+        } else if (name == 'aliases' && positional.isNotEmpty) {
+          final map = unwrap(positional.first);
+          if (map is SetOrMapLiteral && map.isMap) {
+            for (final entry in map.elements) {
+              if (entry is MapLiteralEntry) {
+                _checkRulePath(entry.key, fields, report);
+              }
+            }
+          }
+        } else if (name == 'requiredWith' || name == 'prohibitedWith') {
+          if (positional.isNotEmpty) {
+            _checkRulePath(positional[0], fields, report);
+          }
+          if (positional.length >= 2) {
+            _checkRulePathList(positional[1], fields, report);
+          }
+        } else if (positional.isNotEmpty) {
+          _checkRulePathList(positional.first, fields, report);
+        }
+      }
       continue;
     }
     if (name == 'uncompromised') {
@@ -503,10 +619,11 @@ Shape? inspectChain(
           async ||
           fields?.values.any((field) => field.isAsync) == true ||
           name == 'transformAsync' ||
-          (name == 'pipe' && containsAsync(call, known));
+          (name == 'pipe' && _callArgumentsContainAsync(call, known));
       fields = null;
       passthrough = false;
       partial = false;
+      hasAliases = false;
       continue;
     }
     if (name == 'unknownKeys') {
@@ -565,14 +682,20 @@ Shape? inspectChain(
         name != 'addFieldDependency' &&
         name != 'passthrough' &&
         name != 'refineAsync' &&
-        name != 'parse' &&
-        name != 'tryParse' &&
-        name != 'validate' &&
-        name != 'tryValidate' &&
-        name != 'watch') {
-      // shortcut: unknown transforms invalidate shape, add explicit semantics
-      // here when supporting further schema transformations.
-      return null;
+        !_syncParseMethods.contains(name)) {
+      if (!isAcanthisCall(call) ||
+          _operationDroppingMethods.contains(name) ||
+          _schemaType(call.staticType) == null) {
+        return null;
+      }
+      // shortcut: unknown schema transforms invalidate object shape, while
+      // preserving async tracking for scalar/collection checks (e.g. min/notEmpty).
+      async = async || fields?.values.any((field) => field.isAsync) == true;
+      fields = null;
+      passthrough = false;
+      partial = false;
+      hasAliases = false;
+      continue;
     }
     if (!isAcanthisCall(call)) return null;
     if (name == 'passthrough') {
@@ -590,11 +713,7 @@ Shape? inspectChain(
       async = true;
       continue;
     }
-    if (name == 'parse' ||
-        name == 'tryParse' ||
-        name == 'validate' ||
-        name == 'tryValidate' ||
-        name == 'watch') {
+    if (_syncParseMethods.contains(name)) {
       if (async || fields?.values.any((field) => field.isAsync) == true) {
         report((
           code: 'async',
@@ -680,18 +799,7 @@ Shape? inspectChain(
       for (final key in keys) {
         final field = fields[key];
         if (field != null) {
-          fields[key] = Field(
-            fieldName: key,
-            typeDisplayString: field.isNullable
-                ? field.typeDisplayString
-                : '${field.typeDisplayString}?',
-            isNullable: true,
-            objectFields: field.objectFields,
-            isDirectObject: field.isDirectObject,
-            isAsync: field.isAsync,
-            hasDefault: field.hasDefault,
-            isOptional: true,
-          );
+          fields[key] = _optionalField(field);
         }
       }
     }
@@ -705,6 +813,7 @@ Shape? inspectChain(
           localAsync: async,
           isPassthrough: passthrough,
           isPartial: partial,
+          hasAliases: hasAliases,
         );
 }
 

@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../types/list.dart';
 import '../types/nullable.dart';
+import 'issue.dart' show AcanthisIssueSeverity;
 import 'issue_sink.dart';
 import 'operations.dart';
 import 'results.dart';
@@ -62,12 +63,29 @@ abstract class MapSchemaBase<K, V, Self extends Schema<Map<K, V>, Map<K, V>>>
     required bool Function(Map<K, V>) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
     PredicateCheck<Map<K, V>>.refinement(
       onCheck: onCheck,
       error: error,
       name: name,
+      severity: severity,
+      groups: groups,
     ),
+  );
+  @override
+  Self warn({
+    required bool Function(Map<K, V>) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
   Self refineAsync(AsyncCheck<Map<K, V>> check) =>
       rebuild(operations.withAsyncCheck(check), defaultValue);
@@ -180,9 +198,10 @@ final class MapParseState<K, V> {
         partialValue: complete ? ruleOutput : null,
       );
     }
-    if (_sink?.isNotEmpty ?? false) {
+    if (_sink?.hasErrors ?? false) {
       return AcanthisInvalid(sink.takeIssues(), value: output);
     }
+    final warnings = (_sink?.isNotEmpty ?? false) ? sink.takeIssues() : null;
     if (reuseInput is Map<K, V> && reuseInput.length == output.length) {
       var unchanged = true;
       for (final entry in output.entries) {
@@ -192,8 +211,14 @@ final class MapParseState<K, V> {
           break;
         }
       }
-      if (unchanged) return AcanthisValid(reuseInput);
+      if (unchanged) {
+        return warnings == null
+            ? AcanthisValid(reuseInput)
+            : AcanthisValid.withIssues(reuseInput, warnings);
+      }
     }
-    return AcanthisValid(output);
+    return warnings == null
+        ? AcanthisValid(output)
+        : AcanthisValid.withIssues(output, warnings);
   }
 }

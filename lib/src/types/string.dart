@@ -1,5 +1,6 @@
 import '../registries/metadata_registry.dart';
 import '../common/validation_scope.dart';
+import '../common/issue.dart' show AcanthisIssueSeverity;
 import '../common/issue_sink.dart';
 import '../common/operations.dart';
 import '../common/results.dart';
@@ -93,12 +94,30 @@ final class AcanthisString extends Schema<String, String>
     required bool Function(String) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
     PredicateCheck<String>.refinement(
       onCheck: onCheck,
       error: error,
       name: name,
+      severity: severity,
+      groups: groups,
     ),
+  );
+
+  @override
+  AcanthisString warn({
+    required bool Function(String) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
 
   AcanthisString refineAsync(AsyncCheck<String> check) =>
@@ -129,7 +148,8 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString withDefault(String value) =>
       copySchemaMetadata(this, AcanthisString._(_tail, coercionEnabled, value));
 
-  AcanthisString email({RegExp? pattern}) => withCheck(EmailStringCheck(pattern: pattern));
+  AcanthisString email({RegExp? pattern}) =>
+      withCheck(EmailStringCheck(pattern: pattern));
   AcanthisString min(int length) => withCheck(MinStringLengthCheck(length));
   AcanthisString max(int length) => withCheck(MaxStringLengthCheck(length));
   AcanthisString length(int length) =>
@@ -157,11 +177,7 @@ final class AcanthisString extends Schema<String, String>
     bool offset = false,
     bool local = false,
   }) => withCheck(
-    IsoDateTimeStringCheck(
-      precision: precision,
-      offset: offset,
-      local: local,
-    ),
+    IsoDateTimeStringCheck(precision: precision, offset: offset, local: local),
   );
   AcanthisString isoDate() => withCheck(IsoDateStringCheck());
   AcanthisString isoTime({int? precision}) =>
@@ -169,7 +185,8 @@ final class AcanthisString extends Schema<String, String>
   AcanthisString time() => withCheck(PatternTimeStringChecks());
   AcanthisString hexColor() => withCheck(PatternHexColorStringChecks());
   AcanthisString uri() => withCheck(UriStringCheck());
-  AcanthisString url({RegExp? hostname, RegExp? protocol}) => withCheck(UrlStringCheck(hostname: hostname, protocol: protocol));
+  AcanthisString url({RegExp? hostname, RegExp? protocol}) =>
+      withCheck(UrlStringCheck(hostname: hostname, protocol: protocol));
   AcanthisString uncompromised({PasswordRangeLookup? lookup}) =>
       refineAsync(UncompromisedStringCheck(lookup: lookup));
   AcanthisString required() => withCheck(RequiredStringCheck());
@@ -265,7 +282,7 @@ final class AcanthisString extends Schema<String, String>
         case _CheckStep(:final operation):
           run.check(value, operation);
         case _TransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
@@ -273,7 +290,7 @@ final class AcanthisString extends Schema<String, String>
           throw StateError('Async step in synchronous execution');
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -298,16 +315,16 @@ final class AcanthisString extends Schema<String, String>
         case _AsyncCheckStep(:final operation):
           await operation.evaluate(value, run.context);
         case _TransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
         case _AsyncTransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           value = await operation.apply(value);
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -315,36 +332,45 @@ final class AcanthisString extends Schema<String, String>
 
 /// Construct a strict string schema; opt into scalar/date coercion with coerce().
 AcanthisString string() => AcanthisString();
+
 /// Alias for string().email()
 AcanthisString email({RegExp? pattern}) => string().email(pattern: pattern);
+
 /// Alias for string().iban()
 AcanthisString iban() => string().iban();
+
 /// Alias for string().nanoid()
 AcanthisString nanoid() => string().nanoid();
+
 /// Alias for string().card()
 AcanthisString card() => string().card();
+
 /// Alias for string().uuid()
 AcanthisString uuid({UuidVersion? version}) => string().uuid(version: version);
+
 /// Alias for string().uuid(version: UuidVersion.v4)
 AcanthisString uuidv4() => string().uuid(version: UuidVersion.v4);
+
 /// Alias for string().uuid(version: UuidVersion.v7)
 AcanthisString uuidv7() => string().uuid(version: UuidVersion.v7);
+
 /// Alias for string().guid()
 AcanthisString guid() => string().guid();
+
 /// Alias for string().url()
-AcanthisString url({RegExp? hostname, RegExp? protocol}) => string().url(hostname: hostname, protocol: protocol);
+AcanthisString url({RegExp? hostname, RegExp? protocol}) =>
+    string().url(hostname: hostname, protocol: protocol);
+
 /// Alias for string().isoDateTime()
 AcanthisString isoDateTime({
   int? precision,
   bool offset = false,
   bool local = false,
-}) => string().isoDateTime(
-  precision: precision,
-  offset: offset,
-  local: local,
-);
+}) => string().isoDateTime(precision: precision, offset: offset, local: local);
+
 /// Alias for string().isoDate()
 AcanthisString isoDate() => string().isoDate();
+
 /// Alias for string().isoTime()
 AcanthisString isoTime({int? precision}) =>
     string().isoTime(precision: precision);
@@ -375,8 +401,10 @@ final class _StringRun {
     return operation.apply(value);
   }
 
-  AcanthisOutcome<String> finish(String value) => sink.isEmpty
-      ? AcanthisValid(value)
+  AcanthisOutcome<String> finish(String value) => !sink.hasErrors
+      ? (sink.isEmpty
+            ? AcanthisValid(value)
+            : AcanthisValid.withIssues(value, sink.takeIssues()))
       : AcanthisInvalid(sink.takeIssues(), value: value);
 }
 

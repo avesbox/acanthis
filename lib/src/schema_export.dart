@@ -1,8 +1,10 @@
 import 'dart:collection';
 import 'dart:convert';
 
+import 'common/issue.dart' show AcanthisIssueSeverity;
 import 'common/schema.dart';
 import 'registries/schema_registry.dart';
+import 'rules.dart';
 import 'schema_import.dart';
 import 'types/list.dart';
 import 'types/instance.dart';
@@ -13,8 +15,12 @@ import 'types/number.dart';
 import 'types/string.dart';
 import 'types/boolean.dart';
 import 'types/brand.dart';
+import 'types/discriminated_union.dart';
+import 'types/enum.dart';
 import 'types/literal.dart';
 import 'types/nullable.dart';
+import 'types/record_tuple.dart';
+import 'types/set.dart';
 import 'types/union.dart';
 import 'types/tuple.dart';
 import 'types/template.dart';
@@ -109,9 +115,13 @@ extension AcanthisContractExport on Schema<Object?, Object?> {
             this is InstanceType ||
             this is ObjectSchema ||
             this is AcanthisUnion ||
+            this is AcanthisDiscriminatedUnion ||
             this is AcanthisTuple ||
+            this is AcanthisRecordTuple ||
             this is AcanthisTemplate ||
             this is AcanthisList ||
+            this is AcanthisSet ||
+            this is AcanthisEnum ||
             this is RecordSchema ||
             this is ResolvedSchema ||
             this is LazyEntry ||

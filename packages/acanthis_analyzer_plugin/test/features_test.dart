@@ -793,4 +793,139 @@ final picked = s.pick({'na'});
       '"name"',
     );
   });
+
+  test('aliases, sibling constraints, warn, nested async objects and new schema factories behave consistently', () async {
+    final result = await harness.resolve(
+      harness.write('aliases_siblings_and_new_types', '''
+import 'package:acanthis/acanthis.dart';
+
+enum Role { admin, user }
+
+final aliased = object({'firstName': string(), 'age': integer()})
+    .alias('firstName', 'first_name')
+    .warn(onCheck: (_) => true);
+final multiAliased = object({'firstName': string(), 'lastName': string()})
+    .aliases({'firstName': ['first_name'], 'lastName': ['last_name']});
+final snake = object({'firstName': string()})
+    .namingConvention(AcanthisNamingConvention.snakeCase);
+final nestedAliased = object({
+  'profile': object({'firstName': string()}).alias('firstName', 'first_name'),
+});
+
+final pw = string().min(8).uncompromised();
+final asyncNested = object({
+  'contact': object({'email': string()})
+      .refineAsync(CallbackAsyncCheck((_, _) async {})),
+});
+final asyncNullableNested = object({
+  'contact': object({'email': string()})
+      .nullable()
+      .refineAsync(CallbackAsyncCheck((_, _) async {})),
+});
+final asyncSet = set(pw).notEmpty();
+final asyncTuple = tuple2(pw, string());
+final asyncDiscriminated = discriminatedUnion('kind', {'a': object({'pw': pw})});
+final asyncDiscriminatedBy = discriminatedUnionBy((v) => v, {'a': pw});
+final asyncUri = uri().https().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final asyncDuration = duration().positive().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final asyncBigInt = bigInt().positive().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final asyncBytes = bytes().notEmpty().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final asyncStringBool = stringBool().isTrue().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final asyncEnum = enumeration(Role.values).coerce().refineAsync(CallbackAsyncCheck((_, _) async {}));
+final syncExcludedEnum = enumeration(Role.values)
+    .refineAsync(CallbackAsyncCheck((_, _) async {}))
+    .exclude([Role.admin]);
+
+void check() {
+  // Valid aliased literal inputs must not trigger invalid_literal_schema_input.
+  aliased.parse({'first_name': 'Ada', 'age': 30});
+  multiAliased.parse({'first_name': 'Ada', 'last_name': 'Lovelace'});
+  snake.parse({'first_name': 'Ada'});
+  nestedAliased.parse({'profile': {'first_name': 'Ada'}});
+  // Missing top-level key still reports.
+  nestedAliased.parse({});
+
+  // Unknown keys on aliases and sibling constraints.
+  final base = object({'a': string(), 'b': string()});
+  base.alias('missingAlias', 'x');
+  base.aliases({'missingAliases': ['x']});
+  base.atLeastOneOf(['a', 'missingAtLeast']);
+  base.mutuallyExclusive(['a', 'missingExclusive']);
+  base.exactlyOneOf(['a', 'missingExact']);
+  base.requiredTogether(['a', 'missingTogether']);
+  base.requiredWith('missingReqTrigger', ['missingReqTarget']);
+  base.prohibitedWith('missingProhTrigger', ['missingProhTarget']);
+
+  // Async sync-parse detection across nested objects, chained checks, and new factories.
+  pw.parse('password');
+  asyncNested.parse({'contact': {'email': 'a@b.c'}});
+  asyncNullableNested.parse({'contact': {'email': 'a@b.c'}});
+  asyncSet.parse({'password'});
+  asyncTuple.parse(['password', 'ok']);
+  asyncDiscriminated.parse({'kind': 'a', 'pw': 'password'});
+  asyncDiscriminatedBy.parse('password');
+  asyncUri.parse('https://example.com');
+  asyncDuration.parse(const Duration(seconds: 1));
+  asyncBigInt.parse(BigInt.one);
+  asyncBytes.parse([1]);
+  asyncStringBool.parse('true');
+  asyncEnum.parse(Role.user);
+  // exclude() drops operations, so sync parse must not warn.
+  syncExcludedEnum.parse(Role.user);
+}
+'''),
+    );
+    expect(result.diagnostics, isEmpty);
+    final diagnostics = runRules(result, AcanthisRules());
+    final literals = diagnostics
+        .where((d) => d.code == 'invalid_literal_schema_input')
+        .toList();
+    expect(literals, hasLength(1));
+    expect(literals.single.message, contains("'profile'"));
+
+    final keys = diagnostics
+        .where((d) => d.code == 'acanthis_unknown_key')
+        .toList();
+    expect(keys, hasLength(10));
+    for (final expected in [
+      'missingAlias',
+      'missingAliases',
+      'missingAtLeast',
+      'missingExclusive',
+      'missingExact',
+      'missingTogether',
+      'missingReqTrigger',
+      'missingReqTarget',
+      'missingProhTrigger',
+      'missingProhTarget',
+    ]) {
+      expect(
+        keys.any((d) => d.message.contains(expected)),
+        isTrue,
+        reason: expected,
+      );
+    }
+
+    final asyncWarnings = diagnostics
+        .where((d) => d.code == 'acanthis_sync_parse_async_schema')
+        .toList();
+    expect(asyncWarnings, hasLength(13));
+
+    const warnNullableDtoSource = '''
+import 'package:acanthis/acanthis.dart';
+final userSchema = object({
+  'contact': object({'email': string()}).nullable().warn(onCheck: (_) => true),
+}).alias('contact', 'contact_info');
+''';
+    final dto = await assist(
+      'warn_nullable_dto',
+      warnNullableDtoSource,
+      'userSchema',
+      (c) => GenerateDto(context: c),
+    );
+    expect(
+      dto.edits.single.edits.single.replacement,
+      contains('UserDtoContact? get contact'),
+    );
+  });
 }

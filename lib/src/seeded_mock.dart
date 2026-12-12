@@ -1,13 +1,19 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'common/schema.dart';
 import 'common/validation_scope.dart';
 import 'common/results.dart';
+import 'types/bigint.dart';
 import 'types/boolean.dart';
 import 'types/brand.dart';
+import 'types/bytes.dart';
 import 'types/date.dart';
+import 'types/discriminated_union.dart';
+import 'types/duration.dart';
+import 'types/enum.dart';
 import 'types/list.dart';
 import 'types/lazy.dart';
 import 'types/instance.dart';
@@ -17,10 +23,13 @@ import 'types/nullable.dart';
 import 'types/number.dart';
 import 'types/object.dart';
 import 'types/record.dart';
+import 'types/record_tuple.dart';
+import 'types/set.dart';
 import 'types/string.dart';
 import 'types/template.dart';
 import 'types/tuple.dart';
 import 'types/union.dart';
+import 'types/uri.dart';
 import 'validators/boolean.dart';
 import 'validators/common.dart';
 import 'validators/date.dart';
@@ -246,9 +255,23 @@ final class _Generator {
     if (output is AcanthisNullable) {
       return value == null || outputMatches(output.element, value, depth + 1);
     }
-    if (output is AcanthisUnion) {
+    if (output is AcanthisUnion || output is AcanthisDiscriminatedUnion) {
       return children(output)
           .any((child) => outputMatches(child, value, depth + 1));
+    }
+    if (output is AcanthisSet) {
+      return value is Set &&
+          value.every((item) => outputMatches(output.element, item, depth + 1));
+    }
+    if (output is AcanthisRecordTuple) {
+      final items = output.extractItems(value);
+      if (items == null) return false;
+      for (var i = 0; i < output.elements.length; i++) {
+        if (!outputMatches(output.elements[i], items[i], depth + 1)) {
+          return false;
+        }
+      }
+      return true;
     }
     if (output is InstanceType) {
       return output.parseValue(value, true).isValid &&
@@ -305,8 +328,13 @@ final class _Generator {
       AcanthisNumeric<int>() => value is int,
       AcanthisNumeric<double>() => value is double,
       AcanthisNumeric() => value is num,
-      AcanthisBoolean() => value is bool,
+      AcanthisBoolean() || AcanthisStringBool() => value is bool,
       AcanthisDate() => value is DateTime,
+      AcanthisEnum() => output.values.contains(value),
+      AcanthisUri() => value is Uri,
+      AcanthisDuration() => value is Duration,
+      AcanthisBigInt() => value is BigInt,
+      AcanthisBytes() => value is Uint8List,
       AcanthisLiteral() => value == output.value,
       _ => scalar(value),
     };
@@ -317,7 +345,12 @@ final class _Generator {
       value is String ||
       value is num ||
       value is bool ||
-      value is DateTime;
+      value is DateTime ||
+      value is Enum ||
+      value is Uri ||
+      value is Duration ||
+      value is BigInt ||
+      value is Uint8List;
   void value(Object? item) {
     if (!scalar(item)) {
       fail('Only scalar equality and membership values are supported');
@@ -341,9 +374,10 @@ final class _Generator {
         schema = schema.element;
       } else if (schema is AcanthisPipeline) {
         schema = schema.outType;
-      } else if (schema is AcanthisUnion) {
+      } else if (schema is AcanthisUnion ||
+          schema is AcanthisDiscriminatedUnion) {
         var matched = false;
-        for (final child in children(schema)) {
+        for (final child in children(schema!)) {
           if (!outputMatches(child, item, depth)) continue;
           matched = true;
           auditValue(item, depth + 1, active, schema: child);
@@ -359,11 +393,23 @@ final class _Generator {
       if (scalar(item)) value(item);
       return;
     }
+    if (schema is AcanthisRecordTuple) {
+      final items = schema.extractItems(item);
+      if (items != null) {
+        for (var i = 0; i < items.length; i++) {
+          auditValue(items[i], depth + 1, active, schema: schema.elements[i]);
+        }
+        return;
+      }
+    }
     if (scalar(item) && schema is! InstanceType) {
       value(item);
       return;
     }
-    if (schema is! InstanceType && item is! Map && item is! List) {
+    if (schema is! InstanceType &&
+        item is! Map &&
+        item is! List &&
+        item is! Set) {
       fail('Opaque default or generated value');
     }
     final tracked = item != null && !scalar(item);
@@ -376,6 +422,12 @@ final class _Generator {
         for (final field in schema.fieldDefinitions) {
           value(field.name);
           auditValue(field.read(item), depth + 1, active, schema: field.schema);
+        }
+      } else if (item is Set) {
+        if (item.length > maxLength) fail('Collection length limit exceeded');
+        final child = schema is AcanthisSet ? schema.element : null;
+        for (final element in item) {
+          auditValue(element, depth + 1, active, schema: child);
         }
       } else if (item is List) {
         if (item.length > maxLength) fail('Collection length limit exceeded');
@@ -445,17 +497,29 @@ final class _Generator {
         schema is! AcanthisNumeric &&
         schema is! AcanthisDate &&
         schema is! AcanthisBoolean &&
+        schema is! AcanthisStringBool &&
+        schema is! AcanthisEnum &&
+        schema is! AcanthisUri &&
+        schema is! AcanthisDuration &&
+        schema is! AcanthisBigInt &&
+        schema is! AcanthisBytes &&
         schema is! AcanthisLiteral &&
         schema is! AcanthisNullable &&
         schema is! AcanthisList &&
+        schema is! AcanthisSet &&
         schema is! ObjectSchema &&
         schema is! RecordSchema &&
         schema is! AcanthisTuple &&
+        schema is! AcanthisRecordTuple &&
         schema is! AcanthisUnion &&
+        schema is! AcanthisDiscriminatedUnion &&
         schema is! AcanthisTemplate) {
       fail(
         'Unsupported or opaque schema: ${schema.runtimeType}; lazy resolvers are not executed',
       );
+    }
+    if (schema is AcanthisDiscriminatedUnion && schema.isCustomExtractor) {
+      fail('Custom discriminator extractors are opaque callbacks');
     }
     if (schema is ObjectSchema && schema.hasCrossFieldRules) {
       fail('Cross-field callbacks are unsupported');
@@ -476,6 +540,11 @@ final class _Generator {
       if (check is! NumberCheck<num> &&
           check is! BooleanCheck &&
           check is! ListCheck<Object?> &&
+          check is! SetCheck<Object?> &&
+          check is! UriCheck &&
+          check is! DurationCheck &&
+          check is! BigIntCheck &&
+          check is! BytesCheck &&
           check is! ObjectCheck &&
           check is! ExactCheck<Object?> &&
           check is! EnumeratedNullableCheck<Object?> &&
@@ -620,10 +689,192 @@ final class _Generator {
       }
       return random.nextBool() ? null : generate(schema.element, depth + 1);
     }
-    if (schema is AcanthisBoolean) {
+    if (schema is AcanthisBoolean || schema is AcanthisStringBool) {
       if (constraints.any((c) => c is IsTrueCheck)) return true;
       if (constraints.any((c) => c is IsFalseCheck)) return false;
       return random.nextBool();
+    }
+    if (schema is AcanthisEnum) {
+      return choose(schema.values);
+    }
+    if (schema is AcanthisUri) {
+      final schemeCheck = constraints.whereType<SchemeUriCheck>().firstOrNull;
+      final hostCheck = constraints.whereType<HostUriCheck>().firstOrNull;
+      final relative = constraints.any((c) => c is RelativeUriCheck);
+      if (relative) {
+        return Uri(path: '/item/${random.nextInt(1000)}');
+      }
+      final scheme = schemeCheck != null
+          ? choose(schemeCheck.schemes) as String
+          : 'https';
+      final host = hostCheck?.expectedHost ?? 'example.com';
+      return Uri(
+        scheme: scheme,
+        host: host,
+        path: '/item/${random.nextInt(1000)}',
+      );
+    }
+    if (schema is AcanthisDuration) {
+      var low = -60000000;
+      var high = 60000000;
+      var lowSet = false;
+      var highSet = false;
+      for (final check in constraints) {
+        if (check is MinDurationCheck) {
+          low = lowSet
+              ? max(low, check.min.inMicroseconds)
+              : check.min.inMicroseconds;
+          lowSet = true;
+        } else if (check is MaxDurationCheck) {
+          high = highSet
+              ? min(high, check.max.inMicroseconds)
+              : check.max.inMicroseconds;
+          highSet = true;
+        } else if (check is BetweenDurationCheck) {
+          low = lowSet
+              ? max(low, check.min.inMicroseconds)
+              : check.min.inMicroseconds;
+          high = highSet
+              ? min(high, check.max.inMicroseconds)
+              : check.max.inMicroseconds;
+          lowSet = true;
+          highSet = true;
+        } else if (check is PositiveDurationCheck) {
+          low = lowSet ? max(low, 1) : 1;
+          lowSet = true;
+        } else if (check is NonNegativeDurationCheck) {
+          low = lowSet ? max(low, 0) : 0;
+          lowSet = true;
+        } else if (check is NegativeDurationCheck) {
+          high = highSet ? min(high, -1) : -1;
+          highSet = true;
+        } else if (check is NonPositiveDurationCheck) {
+          high = highSet ? min(high, 0) : 0;
+          highSet = true;
+        }
+      }
+      if (!lowSet && highSet && high < low) low = high - 60000000;
+      if (!highSet && lowSet && low > high) high = low + 60000000;
+      if (low > high) fail('Contradictory duration bounds');
+      final span = min(high - low, 1000000000);
+      return Duration(microseconds: low + random.nextInt(span + 1));
+    }
+    if (schema is AcanthisBigInt) {
+      for (final check in constraints) {
+        if (check is ExactBigIntCheck) return check.value;
+      }
+      var low = BigInt.from(-1000);
+      var high = BigInt.from(1000);
+      var lowSet = false;
+      var highSet = false;
+      BigInt? step;
+      for (final check in constraints) {
+        if (check is GteBigIntCheck) {
+          low = lowSet && low > check.value ? low : check.value;
+          lowSet = true;
+        } else if (check is GtBigIntCheck) {
+          final next = check.value + BigInt.one;
+          low = lowSet && low > next ? low : next;
+          lowSet = true;
+        } else if (check is LteBigIntCheck) {
+          high = highSet && high < check.value ? high : check.value;
+          highSet = true;
+        } else if (check is LtBigIntCheck) {
+          final next = check.value - BigInt.one;
+          high = highSet && high < next ? high : next;
+          highSet = true;
+        } else if (check is BetweenBigIntCheck) {
+          low = lowSet && low > check.min ? low : check.min;
+          high = highSet && high < check.max ? high : check.max;
+          lowSet = true;
+          highSet = true;
+        } else if (check is PositiveBigIntCheck) {
+          low = lowSet && low > BigInt.one ? low : BigInt.one;
+          lowSet = true;
+        } else if (check is NonNegativeBigIntCheck) {
+          low = lowSet && low > BigInt.zero ? low : BigInt.zero;
+          lowSet = true;
+        } else if (check is NegativeBigIntCheck) {
+          high = highSet && high < -BigInt.one ? high : -BigInt.one;
+          highSet = true;
+        } else if (check is NonPositiveBigIntCheck) {
+          high = highSet && high < BigInt.zero ? high : BigInt.zero;
+          highSet = true;
+        } else if (check is MultipleOfBigIntCheck) {
+          final d = check.divisor.abs();
+          step = step == null ? d : (step ~/ step.gcd(d)) * d;
+        }
+      }
+      if (!lowSet && highSet && high < low) low = high - BigInt.from(1000);
+      if (!highSet && lowSet && low > high) high = low + BigInt.from(1000);
+      if (step != null && step > BigInt.zero) {
+        final rem = low % step;
+        if (rem != BigInt.zero) {
+          low = low > BigInt.zero ? low + (step - rem) : low - rem;
+        }
+      }
+      if (low > high) fail('Contradictory BigInt bounds');
+      final mult = step ?? BigInt.one;
+      final stepsBig = (high - low) ~/ mult;
+      final steps = stepsBig > BigInt.from(1000000)
+          ? 1000000
+          : stepsBig.toInt();
+      return low + mult * BigInt.from(random.nextInt(steps + 1));
+    }
+    if (schema is AcanthisBytes) {
+      var low = 0, high = maxLength;
+      for (final check in constraints) {
+        if (check is MinBytesLengthCheck) low = max(low, check.minBytes);
+        if (check is MaxBytesLengthCheck) high = min(high, check.maxBytes);
+        if (check is ExactBytesLengthCheck) {
+          low = max(low, check.exactBytes);
+          high = min(high, check.exactBytes);
+        }
+        if (check is NotEmptyBytesCheck) low = max(low, 1);
+      }
+      final count = length(low, high);
+      return Uint8List.fromList(
+        List<int>.generate(count, (_) => random.nextInt(256)),
+      );
+    }
+    if (schema is AcanthisSet) {
+      var low = 0, high = maxLength;
+      final required = <Object?>[];
+      List<Object?>? domain;
+      for (final check in constraints) {
+        if (check is MinItemsSetCheck) low = max(low, check.minItems);
+        if (check is MaxItemsSetCheck) high = min(high, check.maxItems);
+        if (check is LengthSetCheck) {
+          low = max(low, check.length);
+          high = min(high, check.length);
+        }
+        if (check is ContainsSetCheck) required.add(check.item);
+        if (check is AnyOfSetCheck) {
+          low = max(low, 1);
+          required.add(choose(check.items));
+        }
+        if (check is EveryOfSetCheck) {
+          domain = check.items;
+          if (domain.isEmpty) high = min(high, 0);
+        }
+      }
+      low = max(low, required.toSet().length);
+      final count = length(low, high);
+      if (count > remaining) fail('Generated collection exceeds node budget');
+      final output = <Object?>{...required};
+      for (
+        var tries = 0;
+        output.length < count && tries < count * 8 + 16;
+        tries++
+      ) {
+        if (domain != null) {
+          spend(depth + 1);
+          output.add(choose(domain));
+        } else {
+          output.add(generate(schema.element, depth + 1));
+        }
+      }
+      return output.toList();
     }
     if (schema is AcanthisNumeric) return numeric(schema, constraints);
     if (schema is AcanthisDate) {
@@ -752,9 +1003,19 @@ final class _Generator {
       }
       return [for (final child in schema.elements) generate(child, depth + 1)];
     }
+    if (schema is AcanthisRecordTuple) {
+      hasConversions = true;
+      return [for (final child in schema.elements) generate(child, depth + 1)];
+    }
     if (schema is AcanthisUnion) {
       return generate(
         choose(schema.alternatives) as Schema<Object?, Object?>,
+        depth + 1,
+      );
+    }
+    if (schema is AcanthisDiscriminatedUnion) {
+      return generate(
+        choose(schema.branches.values.toList()) as Schema<Object?, Object?>,
         depth + 1,
       );
     }

@@ -15,6 +15,24 @@ sealed class AcanthisOutcome<T> {
 
   List<AcanthisIssue> get issues;
 
+  List<AcanthisIssue> get errors => [
+    for (final issue in issues)
+      if (issue.severity == AcanthisIssueSeverity.error) issue,
+  ];
+
+  List<AcanthisIssue> get warnings => [
+    for (final issue in issues)
+      if (issue.severity == AcanthisIssueSeverity.warning) issue,
+  ];
+
+  List<AcanthisIssue> get infos => [
+    for (final issue in issues)
+      if (issue.severity == AcanthisIssueSeverity.info) issue,
+  ];
+
+  bool get hasWarnings =>
+      issues.any((issue) => issue.severity == AcanthisIssueSeverity.warning);
+
   /// Return the successfully parsed value, or throw its validation failure.
   /// A recovery value on an invalid outcome is never returned by this method.
   T get valueOrThrow {
@@ -38,7 +56,10 @@ final class ValidationError extends Error {
 }
 
 final class AcanthisValid<T> extends AcanthisOutcome<T> {
-  const AcanthisValid(this.value);
+  const AcanthisValid(this.value) : issues = const [];
+
+  AcanthisValid.withIssues(this.value, List<AcanthisIssue> issues)
+    : issues = freezeIssues(issues);
 
   @override
   final T value;
@@ -47,7 +68,10 @@ final class AcanthisValid<T> extends AcanthisOutcome<T> {
   bool get isValid => true;
 
   @override
-  List<AcanthisIssue> get issues => const [];
+  final List<AcanthisIssue> issues;
+
+  @override
+  List<AcanthisIssue> get errors => const [];
 }
 
 final class AcanthisInvalid<T> extends AcanthisOutcome<T> {

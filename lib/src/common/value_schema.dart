@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../types/list.dart';
 import '../types/nullable.dart';
+import 'issue.dart' show AcanthisIssueSeverity;
 import 'operations.dart';
 import 'results.dart';
 import 'schema.dart';
@@ -91,8 +92,29 @@ abstract class ValueSchemaBase<T, Self extends Schema<Object?, T>>
     required bool Function(T) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
-    PredicateCheck<T>.refinement(onCheck: onCheck, error: error, name: name),
+    PredicateCheck<T>.refinement(
+      onCheck: onCheck,
+      error: error,
+      name: name,
+      severity: severity,
+      groups: groups,
+    ),
+  );
+  @override
+  Self warn({
+    required bool Function(T) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
   Self refineAsync(AsyncCheck<T> check) =>
       rebuild(operations.withAsyncCheck(check), configuredDefault, ownDefault);

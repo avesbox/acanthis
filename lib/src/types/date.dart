@@ -3,6 +3,7 @@ import '../common/validation_scope.dart';
 
 import 'package:acanthis/src/validators/date.dart';
 
+import '../common/issue.dart' show AcanthisIssueSeverity;
 import '../common/issue_sink.dart';
 import '../common/operations.dart';
 import '../common/results.dart';
@@ -87,12 +88,30 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
     required bool Function(DateTime) onCheck,
     String? error,
     String name = 'custom',
+    AcanthisIssueSeverity severity = AcanthisIssueSeverity.error,
+    Set<String> groups = const {},
   }) => withCheck(
     PredicateCheck<DateTime>.refinement(
       onCheck: onCheck,
       error: error,
       name: name,
+      severity: severity,
+      groups: groups,
     ),
+  );
+
+  @override
+  AcanthisDate warn({
+    required bool Function(DateTime) onCheck,
+    String? error,
+    String name = 'warning',
+    Set<String> groups = const {},
+  }) => refine(
+    onCheck: onCheck,
+    error: error,
+    name: name,
+    severity: AcanthisIssueSeverity.warning,
+    groups: groups,
   );
 
   AcanthisDate refineAsync(AsyncCheck<DateTime> check) =>
@@ -186,7 +205,7 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
         case _CheckStep(:final operation):
           run.check(value, operation);
         case _TransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
@@ -194,7 +213,7 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
           throw StateError('Async step in synchronous execution');
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -219,16 +238,16 @@ final class AcanthisDate extends Schema<DateTime, DateTime>
         case _AsyncCheckStep(:final operation):
           await operation.evaluate(value, run.context);
         case _TransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           final transformed = run.transform(value, operation);
           if (transformed == null) return run.finish(value);
           value = transformed;
         case _AsyncTransformStep(:final operation):
-          if (run.sink.isNotEmpty) return run.finish(value);
+          if (run.sink.hasErrors) return run.finish(value);
           value = await operation.apply(value);
       }
       scope.throwIfCancelled();
-      if (!collect && run.sink.isNotEmpty) break;
+      if (!collect && run.sink.hasErrors) break;
     }
     return run.finish(value);
   }
@@ -270,8 +289,10 @@ final class _DateRun {
     return operation.apply(value);
   }
 
-  AcanthisOutcome<DateTime> finish(DateTime value) => sink.isEmpty
-      ? AcanthisValid(value)
+  AcanthisOutcome<DateTime> finish(DateTime value) => !sink.hasErrors
+      ? (sink.isEmpty
+            ? AcanthisValid(value)
+            : AcanthisValid.withIssues(value, sink.takeIssues()))
       : AcanthisInvalid(sink.takeIssues(), value: value);
 }
 

@@ -53,6 +53,48 @@ print(password.tryParse('password').issues.length); // 2
 
 Use [cross-field rules](/contextual-rules) when a check should run on selected valid object fields despite unrelated failures.
 
+### Non-blocking warnings {#warnings-and-severities}
+
+When you want to warn the user without rejecting the input, use `.warn()` (or pass `severity: AcanthisIssueSeverity.warning` / `info` to `refine()`):
+
+```dart
+final password = string()
+    .min(6)
+    .warn(
+      onCheck: (value) => value.length >= 12,
+      name: 'app.weak_password',
+      error: 'Consider using at least 12 characters',
+    );
+
+final result = password.tryParse('secret1');
+result.isValid;                 // => true
+result.warnings.single.message; // => 'Consider using at least 12 characters'
+```
+
+Inside a `CallbackCheck` or `CallbackAsyncCheck`, use `context.addWarning(...)` or `context.addInfo(...)`. Warnings don't stop transforms or cross-field rules from running.
+
+### Validation groups {#validation-groups}
+
+Tag checks with `groups:` when they should only run in specific flows (like `'create'` vs `'update'`, or `'strict'` mode). You can pass `groups:` to `refine()` and `warn()`, or wrap any built-in check with `GroupedCheck` / `GroupedAsyncCheck`:
+
+```dart
+final code = string().withCheck(
+  GroupedCheck(
+    MinStringLengthCheck(6),
+    groups: {'strict'},
+    severity: AcanthisIssueSeverity.warning,
+  ),
+);
+
+code.tryParse('abc').issues; // => [] (skipped outside 'strict')
+
+final strict = const AcanthisValidationScope(groups: {'strict'})
+    .run(() => code.tryParse('abc'));
+strict.warnings.single.code; // => 'minLength'
+```
+
+Ungrouped checks always run. Pass `groups: {'*'}` to run every group at once. See [cross-field rules](/contextual-rules#validation-groups) for grouping object rules.
+
 ### `refineAsync()` {#refineasync}
 
 ```dart

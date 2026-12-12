@@ -20,7 +20,7 @@ print(requestSchema['type']); // object
 print(responseSchema['required']); // [name, score]
 ```
 
-`exportOpenApiSchema(mode: ...)` is an alias with the same strict audit. The result describes a standalone Schema Object; embed it in your own OpenAPI document. When exporting multiple shared schemas from a `SchemaRegistry`, use [`registry.exportOpenApiComponents()`](/schema-registry#named-json-schema-openapi-bundles) to emit a `components.schemas` container with `#/components/schemas/...` references (or `exportOpenApiComponentsBundle()` to separate input and output modes cleanly). Keep local `$defs` and `$ref` together when using standalone export.
+`exportOpenApiSchema(mode: ...)` is an alias with the same strict audit. The result describes a standalone Schema Object; embed it in your own OpenAPI document. Property-based [`discriminatedUnion()`](/schemas/unions#discriminated-union) exports an OpenAPI `discriminator` object alongside `anyOf`, and [branded schemas](/branding) can opt into emitting `x-acanthis-brand` via `includeBrandExtension: true`. When exporting multiple shared schemas from a `SchemaRegistry`, use [`registry.exportOpenApiComponents()`](/schema-registry#named-json-schema-openapi-bundles) to emit a `components.schemas` container with `#/components/schemas/...` references (or `exportOpenApiComponentsBundle()` to separate input and output modes cleanly). Keep local `$defs` and `$ref` together when using standalone export.
 
 ## Nullable types
 

@@ -1,7 +1,24 @@
 <script setup>
+import { onBeforeUnmount, ref } from 'vue'
 import DataInspection from './DataInspection.vue'
 import ValidationPreview from './ValidationPreview.vue'
 import FeatureShowcase from './FeatureShowcase.vue'
+
+const copied = ref(false)
+let resetTimer
+
+async function copyInstall() {
+  try {
+    await navigator.clipboard.writeText('dart pub add acanthis')
+    copied.value = true
+    clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => { copied.value = false }, 1800)
+  } catch {
+    // Clipboard unavailable
+  }
+}
+
+onBeforeUnmount(() => clearTimeout(resetTimer))
 </script>
 
 <template>
@@ -15,7 +32,7 @@ import FeatureShowcase from './FeatureShowcase.vue'
           <a class="primary-action" href="/basic-usage.html">Start validating <span aria-hidden="true">↗</span></a>
           <a class="secondary-action" href="/defining-schemas.html">Explore the schemas <span aria-hidden="true">→</span></a>
         </div>
-        <p class="install-note"><code>dart pub add acanthis</code><span>One package. Dart & Flutter.</span></p>
+        <div class="install-note"><button type="button" class="install-copy" :aria-label="copied ? 'Copied install command' : 'Copy dart pub add acanthis'" @click="copyInstall"><code>dart pub add acanthis</code><span class="copy-state" aria-live="polite">{{ copied ? '✓ Copied' : 'Copy' }}</span></button><span>One package. Dart &amp; Flutter.</span></div>
       </div>
       <div class="hero-example">
         <div class="example-bar"><span><span class="status-dot" aria-hidden="true"></span> Your first schema</span><span>Dart</span></div>
@@ -58,7 +75,10 @@ h1 em { color: var(--vp-c-brand-1); font-weight: 400; }
 .primary-action:hover { background: var(--vp-button-brand-hover-bg); }
 .secondary-action:hover { color: var(--vp-c-brand-1); }
 .install-note { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 26px; color: var(--vp-c-text-3); font-size: 11px; }
-.install-note code { padding: 6px 9px; background: var(--vp-c-bg-alt); border: 1px solid var(--vp-c-divider); border-radius: 4px; color: var(--vp-c-text-2); font-size: 12px; }
+.install-copy { display: inline-flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--vp-c-bg-alt); border: 1px solid var(--vp-c-divider); border-radius: 5px; color: var(--vp-c-text-2); cursor: pointer; transition: border-color .15s; }
+.install-copy:hover { border-color: var(--vp-c-brand-1); }
+.install-copy code { padding: 0; background: none; border: none; color: inherit; font-size: 12px; }
+.copy-state { font-size: 10px; font-weight: 600; letter-spacing: .04em; color: var(--vp-c-brand-1); }
 .hero-example { min-width: 0; overflow: hidden; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: var(--vp-code-block-bg); box-shadow: 0 16px 50px rgba(50, 30, 25, .05); }
 .example-bar { display: flex; justify-content: space-between; padding: 15px 20px; border-bottom: 1px solid var(--vp-c-divider); color: var(--vp-c-text-2); font-size: 12px; }
 .example-bar > span:first-child { display: flex; align-items: center; gap: 9px; }

@@ -1,4 +1,20 @@
 import { defineConfig } from 'vitepress'
+import llmstxt from 'vitepress-plugin-llms'
+
+const llmsDetails = [
+  'Install: `dart pub add acanthis` (or `flutter pub add acanthis`). Single import: `import \'package:acanthis/acanthis.dart\';`.',
+  '',
+  'Core API on every `Schema<Input, Output>`: `parse`, `tryParse`, `validate`, `tryValidate` plus `*Async` counterparts.',
+  'Avoid removed V1 APIs (`result.success`, `result.errors`, `AcanthisMap`, `AcanthisParseResult`); use `result.isValid`, `result.value`, and `result.issues.formatFields()` / `formatTree()` / `formatJson()` / `toTransport()`.',
+  '',
+  'Common gotchas:',
+  '- `url(protocol: ...)` matches Dart `Uri.scheme` without `:` (`RegExp(r\'^https?$\')`, not `^https?:$`).',
+  '- `.nullable()` object fields are still required unless listed in `.optionals([...])`.',
+  '- `string().min()`/`.max()` count UTF-16 code units and are rejected by strict JSON Schema export.',
+  '- `enumeration().exclude()` and `.extract()` return a fresh schema without prior checks or transforms.',
+  '- Use `isoDate()` / `isoDateTime()` for strict calendar strings (`date()` returns `DateTime` and `DateTime.tryParse` overflows invalid dates like `2024-02-30`).',
+  '- `card()` strips all non-digit characters before running the Luhn checksum.',
+].join('\n')
 
 export default defineConfig({
   title: 'Acanthis',
@@ -13,8 +29,8 @@ export default defineConfig({
     logo: { src: '/acanthis-logo.png', alt: '' },
     search: { provider: 'local' },
     nav: [
-      { text: 'Guide', link: '/introduction', activeMatch: '^/(introduction|basic-usage|validation-results|error-customization|live-validation)' },
-      { text: 'Schemas', link: '/defining-schemas', activeMatch: '^/(defining-schemas|schemas/)' },
+      { text: 'Guide', link: '/introduction', activeMatch: '^/(introduction|basic-usage|validation-results|error-customization|contextual-rules|live-validation|metadata|schema-registry|json-schema|open-api-schema|export-compatibility|seeded-mocking|analyzer-plugin|flutter-live-form|request-validation|env-config|schemas/(refinements|transformations|mocking))' },
+      { text: 'Schemas', link: '/defining-schemas', activeMatch: '^/(defining-schemas|presence-and-defaults|branding|schemas/(strings|numbers|dart-types|objects|records|collections|nullable|instances|unions))' },
       { text: '2.0 migration', link: '/migration-2' },
       { text: 'pub.dev', link: 'https://pub.dev/packages/acanthis' },
     ],
@@ -28,9 +44,10 @@ export default defineConfig({
         { text: 'Overview', link: '/defining-schemas' },
         { text: 'Strings', link: '/schemas/strings' },
         { text: 'Numbers, booleans & dates', link: '/schemas/numbers' },
+        { text: 'Dart types', link: '/schemas/dart-types' },
         { text: 'Objects', link: '/schemas/objects' },
         { text: 'Records', link: '/schemas/records' },
-        { text: 'Lists & tuples', link: '/schemas/collections' },
+        { text: 'Lists, sets & tuples', link: '/schemas/collections' },
         { text: 'Nullable values', link: '/schemas/nullable' },
         { text: 'Presence & defaults', link: '/presence-and-defaults' },
         { text: 'Instances & classes', link: '/schemas/instances' },
@@ -58,6 +75,7 @@ export default defineConfig({
       { text: 'Recipes', items: [
         { text: 'Flutter live form', link: '/flutter-live-form' },
         { text: 'API request validation', link: '/request-validation' },
+        { text: 'App & env config', link: '/env-config' },
       ] },
       { text: 'Upgrade', items: [{ text: 'Migrating to 2.0', link: '/migration-2' }] },
     ],
@@ -71,6 +89,17 @@ export default defineConfig({
       { icon: 'discord', link: 'https://discord.gg/zydgnJ3ksJ' },
       { icon: 'x', link: 'https://x.com/avesboxx' },
       { icon: 'youtube', link: 'https://www.youtube.com/@avesbox' },
+    ],
+  },
+  vite: {
+    plugins: [
+      llmstxt({
+        domain: 'https://acanthis.dev',
+        title: 'Acanthis',
+        description: 'Runtime validation for Dart and Flutter (VM, AOT, Web, Wasm; Dart 3.13+).',
+        details: llmsDetails,
+        ignoreFiles: ['index.md', 'public/*'],
+      }),
     ],
   },
 })

@@ -46,6 +46,6 @@ final User sample = user.mockSeeded(seed: 42);
 print(user.validate(sample)); // true
 ```
 
-Synchronous pipelines and class schemas generate source input, convert it, then validate the output. Output is not reparsed as source input because the types can differ. Nested pipelines are supported in objects and collections. Factories, getters, mappers, and validation callbacks must be deterministic for reproducible samples.
+Synchronous pipelines, branded schemas (`.brand()`), and class schemas generate source input, convert it, then validate the output. Output is not reparsed as source input because the types can differ. Nested pipelines are supported in objects and collections. Dart-native schemas (`enumeration()`, `uri()`, `duration()`, `bigInt()`, `bytes()`, `stringBool()`, `set()`, `tuple2`–`tuple5`, and property-based `discriminatedUnion()`) also support mock generation out of the box. Factories, getters, mappers, and validation callbacks must be deterministic for reproducible samples.
 
 Async schemas and lazy resolvers are unsupported, including with generator overrides. Use an explicit finite source shape for recursive fixtures.

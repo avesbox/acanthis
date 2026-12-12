@@ -195,7 +195,7 @@ function onTabKeydown(event, index) {
         </div>
 
         <!-- Tab 1: Branding -->
-        <template v-if="activeId === 'branding'">
+        <div v-show="activeId === 'branding'">
           <pre
             class="code-surface"
           ><code><span class="tok-kw">extension type const</span> <span class="tok-type">Email</span>._(<span class="tok-type">String</span> value) {}
@@ -221,10 +221,10 @@ function onTabKeydown(event, index) {
               >
             </div>
           </div>
-        </template>
+        </div>
 
         <!-- Tab 2: Analyzer Plugin -->
-        <template v-else-if="activeId === 'analyzer'">
+        <div v-show="activeId === 'analyzer'">
           <pre
             class="code-surface"
           ><code><span class="tok-kw">final</span> account = <span class="tok-fn">object</span>({
@@ -248,10 +248,10 @@ account.<span class="tok-fn">parse</span>(<span class="tok-squiggle">{<span clas
               <span class="assist-chip">Assist: Generate AccountDto</span>
             </div>
           </div>
-        </template>
+        </div>
 
         <!-- Tab 3: Schema Registries & Contracts -->
-        <template v-else-if="activeId === 'contracts'">
+        <div v-show="activeId === 'contracts'">
           <pre
             class="code-surface"
           ><code><span class="tok-kw">const</span> orderKey = <span class="tok-type">SchemaKey</span>&lt;<span class="tok-type">Map</span>&lt;<span class="tok-type">String</span>, <span class="tok-type">Object</span>?&gt;, <span class="tok-type">ObjectSchema</span>&gt;(
@@ -275,10 +275,10 @@ account.<span class="tok-fn">parse</span>(<span class="tok-squiggle">{<span clas
               OpenAPI or JSON Schema specs.
             </p>
           </div>
-        </template>
+        </div>
 
         <!-- Tab 4: Rules, i18n & Seeded Mocks -->
-        <template v-else>
+        <div v-show="activeId === 'workflows'">
           <pre
             class="code-surface"
           ><code><span class="tok-cm">// Compare related fields</span>
@@ -301,7 +301,7 @@ issues.<span class="tok-fn">toTransport</span>();
               <span class="assist-chip">Repeatable test data</span>
             </div>
           </div>
-        </template>
+        </div>
       </div>
     </div>
   </section>

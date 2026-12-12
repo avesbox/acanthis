@@ -25,10 +25,35 @@
   `brand()` / `schema.brand(...)` with explicit identity metadata, opt-in
   `x-acanthis-brand` export, seeded mocking, and compile-time/AOT verification.
 - feat: add `Schema.mapOutput<T>` for ergonomic non-nullable output mapping.
+- feat: add Dart-native and collection schemas: `enumeration()`, `stringBool()`,
+  `uri()`, `duration()`, `bigInt()`, `bytes()`, `set()` / `.set()`, and typed
+  Dart Record tuples (`tuple2()`–`tuple5()`), with seeded mocking and strict
+  JSON Schema / OpenAPI export support where representable.
+- feat: add `discriminatedUnion()` and `discriminatedUnionBy()` with O(1)
+  dispatch, `invalidDiscriminator` diagnostics, and OpenAPI `discriminator`
+  export/import, plus automatic O(1) indexing for unambiguous plain `union()`
+  schemas.
+- feat: add `ObjectSchema` field aliases (`.alias()`, `.aliases()`,
+  `.namingConvention(AcanthisNamingConvention.*)`) and declarative sibling
+  constraints (`.atLeastOneOf()`, `.mutuallyExclusive()`, `.exactlyOneOf()`,
+  `.requiredTogether()`, `.requiredWith()`, `.prohibitedWith()`) with audited
+  JSON Schema / OpenAPI `allOf` export.
+- feat: add issue severity levels (`AcanthisIssueSeverity.error`, `warning`,
+  `info`), non-blocking `.warn()` / `addWarning()` / `addInfo()` helpers, and
+  scoped validation `groups:` (`GroupedCheck`, `GroupedAsyncCheck`,
+  `AcanthisValidationScope(groups: ...)`, and live `session.updateGroups(...)`).
+- feat: expand string format validators and top-level aliases with
+  `email(pattern:)` (exporting `AcanthisRegexes`), `url(hostname:, protocol:)`,
+  `uuid(version:)` / `uuidv4()` / `uuidv7()`, `guid()`, `iban()`, `card()`,
+  `isoDateTime(precision:, offset:, local:)`, `isoDate()`, and
+  `isoTime(precision:)`.
 - feat: publish `AcanthisIssueCodes` string constants (including `containsItem`,
-  `duplicateKey`, `jsonSchema.false`, `jsonSchema.not`, `refineWithRefs`,
-  `refineWithCause`) and a versioned, locale-independent `issues.toTransport()`
-  protocol without messages.
+  `duplicateKey`, `invalidDiscriminator`, `isoDateTime`, `isoDate`, `isoTime`,
+  `uriScheme`, `uriHost`, `uriAbsolute`, `uriRelative`, `duration`,
+  `atLeastOneOf`, `mutuallyExclusive`, `exactlyOneOf`, `requiredTogether`,
+  `requiredWith`, `prohibitedWith`, `jsonSchema.false`, `jsonSchema.not`,
+  `refineWithRefs`, `refineWithCause`) and a versioned, locale-independent
+  `issues.toTransport()` protocol without messages.
 - feat: export `src/validators/date.dart` from `package:acanthis/acanthis.dart`.
 - feat: support `string().enumerated(...)` (`EnumeratedStringCheck`) in strict
   JSON Schema 2020-12 and OpenAPI 3.1 exports.

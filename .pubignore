@@ -6,7 +6,7 @@
 /coverage/
 /doc/
 /docs/
-/packages/*/*
+/packages/
 /test/
 /tool/
 /bin/

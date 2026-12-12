@@ -30,7 +30,6 @@ sealed class StringCheck implements Check<String> {
 }
 
 final class EmailStringCheck extends StringCheck {
-
   final RegExp? pattern;
 
   EmailStringCheck({this.pattern}) : super('email');
@@ -74,7 +73,6 @@ final class UriStringCheck extends StringCheck {
 }
 
 final class UrlStringCheck extends StringCheck {
-
   /// The hostname to validate against. If null, any hostname is accepted.
   final RegExp? hostname;
 
@@ -447,11 +445,7 @@ bool _isValidCalendarDate(String yearText, String monthText, String dayText) {
 
 String _isoTimeFragment(int? precision) {
   if (precision != null && precision < -1) {
-    throw ArgumentError.value(
-      precision,
-      'precision',
-      'Must be -1 or greater',
-    );
+    throw ArgumentError.value(precision, 'precision', 'Must be -1 or greater');
   }
   return switch (precision) {
     null => r'(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?',
@@ -514,10 +508,7 @@ final class IsoDateTimeStringCheck extends StringCheck {
     this.offset = false,
     this.local = false,
   }) : _pattern = _patternFor(precision, offset, local),
-       super._frozen(
-         'isoDateTime',
-         _parametersFor(precision, offset, local),
-       );
+       super._frozen('isoDateTime', _parametersFor(precision, offset, local));
 
   /// Exact fractional second digits, `0` for whole seconds, `-1` for minutes only,
   /// or `null` to allow `HH:MM`, `HH:MM:SS`, and arbitrary fractional digits.
@@ -645,5 +636,3 @@ final class IbanStringCheck extends StringCheck {
     return (remainder * 10 + (codeUnit - 48)) % 97;
   }
 }
-
-

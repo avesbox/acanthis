@@ -376,8 +376,8 @@ Map<String, Object?> _describeFieldSchema(
     'kind': kind,
     'optional': optional,
     'nullable': nullable,
-    if (choices != null) 'choices': choices,
-    if (hintText != null) 'hint': hintText,
+    'choices': ?choices,
+    'hint': ?hintText,
   };
 }
 

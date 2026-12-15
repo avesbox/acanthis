@@ -339,7 +339,7 @@ class _DslParser {
     if (prevHints != null || hint != null) {
       hints[next] = [
         ...?prevHints,
-        if (hint != null) hint,
+        ?hint,
       ];
     }
     return next;

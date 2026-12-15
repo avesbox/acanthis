@@ -6,6 +6,7 @@
     "vitepress": "^1.6.4"
   },
   "scripts": {
+    "wasm:build": "dart compile wasm --no-source-maps ../tool/wasm_demo/main.dart -o public/wasm/acanthis_demo.wasm",
     "docs:dev": "vitepress dev",
     "docs:build": "vitepress build",
     "docs:preview": "vitepress preview",

@@ -55,6 +55,9 @@ jobs:
       - name: Audit JSON Schema and OpenAPI exports
         run: dart run tool/audit_schema_export.dart
 
+      - name: Compile Wasm playground bundle
+        run: dart compile wasm --no-source-maps tool/wasm_demo/main.dart -o .website/public/wasm/acanthis_demo.wasm
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'

@@ -31,6 +31,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/introduction', activeMatch: '^/(introduction|basic-usage|validation-results|error-customization|contextual-rules|live-validation|metadata|schema-registry|json-schema|open-api-schema|export-compatibility|seeded-mocking|analyzer-plugin|flutter-live-form|request-validation|env-config|schemas/(refinements|transformations|mocking))' },
       { text: 'Schemas', link: '/defining-schemas', activeMatch: '^/(defining-schemas|presence-and-defaults|branding|schemas/(strings|numbers|dart-types|objects|records|collections|nullable|instances|unions))' },
+      { text: 'Playground', link: '/playground' },
       { text: '2.0 migration', link: '/migration-2' },
       { text: 'pub.dev', link: 'https://pub.dev/packages/acanthis' },
     ],
@@ -71,6 +72,7 @@ export default defineConfig({
         { text: 'Mock data', link: '/schemas/mocking' },
         { text: 'Seeded mocking', link: '/seeded-mocking' },
         { text: 'Analyzer plugin', link: '/analyzer-plugin' },
+        { text: 'Wasm playground', link: '/playground' },
       ] },
       { text: 'Recipes', items: [
         { text: 'Flutter live form', link: '/flutter-live-form' },
@@ -98,7 +100,7 @@ export default defineConfig({
         title: 'Acanthis',
         description: 'Runtime validation for Dart and Flutter (VM, AOT, Web, Wasm; Dart 3.13+).',
         details: llmsDetails,
-        ignoreFiles: ['index.md', 'public/*'],
+        ignoreFiles: ['index.md', 'playground.md', 'public/*'],
       }),
     ],
   },

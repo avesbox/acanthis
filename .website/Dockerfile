@@ -5,7 +5,7 @@ FROM dart:stable AS wasm_build
 
 WORKDIR /repo
 
-COPY pubspec.yaml pubspec.lock ./
+COPY pubspec.yaml pubspec.lock* ./
 RUN dart pub get
 
 COPY lib ./lib
